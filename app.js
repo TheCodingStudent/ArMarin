@@ -3,7 +3,6 @@ const lineNumbers = document.querySelector('#lineNumbers');
 const codeHighlight = document.querySelector('#codeHighlight');
 const codeTooltip = document.querySelector('#codeTooltip');
 const stage = document.querySelector('#stage');
-const playButton = document.querySelector('#playButton');
 const timelinePlay = document.querySelector('#timelinePlay');
 const timelineSlider = document.querySelector('#timelineSlider');
 const timelineTime = document.querySelector('#timelineTime');
@@ -42,6 +41,7 @@ const stageCanvas = document.querySelector('#stageCanvas');
 const coordinateIndicator = document.querySelector('#coordinateIndicator');
 const canvasWidthInput = document.querySelector('#canvasWidth');
 const canvasHeightInput = document.querySelector('#canvasHeight');
+const flipCanvasButton = document.querySelector('#flipCanvasButton');
 const canvasSizeLabel = document.querySelector('#canvasSizeLabel');
 const exportButton = document.querySelector('#exportButton');
 const exportDialog = document.querySelector('#exportDialog');
@@ -67,28 +67,23 @@ const exportProgressText = document.querySelector('#exportProgressText');
 const exportProgressPercent = document.querySelector('#exportProgressPercent');
 const exportProgressBar = document.querySelector('#exportProgressBar');
 
-const DEFAULT_CANVAS_WIDTH = 1080;
-const DEFAULT_CANVAS_HEIGHT = 1920;
+const DEFAULT_CANVAS_WIDTH = 1920;
+const DEFAULT_CANVAS_HEIGHT = 1080;
 const MIN_CANVAS_DIMENSION = 320;
 const MAX_CANVAS_DIMENSION = 7680;
 
-const example = `// Universo matematico — animacion de 20 segundos
+const example = `// Curva de Lissajous — ratio 7/9
 const { width: canvasWidth, height: canvasHeight } = draw.canvas;
 const centerX = canvasWidth / 2;
 const centerY = canvasHeight / 2;
+const radiusX = canvasWidth * 0.36;
+const radiusY = canvasHeight * 0.28;
+const frequencyX = 7;
+const frequencyY = 9;
 
-const background = draw.background({
-  fill: "#F7F8F2"
-});
+draw.background({ fill: "#F7F8F2" });
 
-background.animate({
-  fill: "#182321",
-  duration: 3000,
-  delay: 12000,
-  easing: "easeInOut"
-});
-
-const title = draw.text("UNA ÓRBITA ARMONICA", {
+const title = draw.text("LISSAJOUS  ·  7 / 9", {
   x: centerX,
   y: canvasHeight * 0.12,
   fill: "#182321",
@@ -100,97 +95,35 @@ const title = draw.text("UNA ÓRBITA ARMONICA", {
 title.animate({
   opacity: 1,
   y: canvasHeight * 0.11,
-  duration: 1400,
+  duration: 1200,
   easing: "easeOut"
 });
 
-title.animate({
-  fill: "#F7F8F2",
-  duration: 3000,
-  delay: 12000,
-  easing: "easeInOut"
-});
-
-const axes = draw.axes({
+const movingPoint = draw.dot({
   x: centerX,
   y: centerY,
-  width: canvasWidth * 0.78,
-  height: canvasHeight * 0.28,
-  xRange: [-8, 8],
-  yRange: [-4, 4],
-  xMajorStep: 2,
-  xMinorStep: 1,
-  yMajorStep: 1,
-  yMinorStep: 0.5,
-  majorGridColor: "#DCE4DC",
-  minorGridColor: "#EDF0E9",
-  axisColor: "#7A8B80",
-  axisWidth: 1
-});
-
-axes.animate({
-  opacity: 1,
-  scale: 1.04,
-  duration: 2000,
-  easing: "easeOut"
-});
-
-const graph = draw.functionGraph(
-  x => 2.2 * Math.sin(x),
-  {
-    axes,
-    border: "#F07D62",
-    borderWidth: 4,
-    samples: 180,
-    opacity: 0
-  }
-);
-
-graph.animate({
-  opacity: 1,
-  duration: 1800,
-  delay: 1800,
-  easing: "easeInOut"
-});
-
-const planet = draw.dot({
-  x: centerX,
-  y: centerY,
-  radius: 11,
+  radius: 12,
   fill: "#F07D62",
-  border: "#F7F8F2",
-  borderWidth: 2
+  border: "#182321",
+  borderWidth: 3,
+  opacity: 0
 });
 
-planet.addUpdater((shape, time) => {
-  const angle = time * 0.7;
-  const p = axes.toCanvas(6 * Math.cos(angle), 2.2 * Math.sin(6 * Math.cos(angle)));
-
+movingPoint.addUpdater((shape, time) => {
+  const t = time * Math.PI * 0.7;
   return {
-    x: p.x,
-    y: p.y
+    x: centerX + radiusX * Math.sin(frequencyX * t),
+    y: centerY + radiusY * Math.sin(frequencyY * t)
   };
 });
 
-planet.animate({
-  border: "#182321",
-  scale: 1.25,
-  duration: 3000,
-  delay: 12000,
-  easing: "easeInOut"
+draw.trace(movingPoint, {
+  border: "#4D9BC3",
+  borderWidth: 4,
+  opacity: 0.9
 });
 
-draw.trace(planet, {
-  border: "#A8E4C7",
-  borderWidth: 3,
-  opacity: 0
-}).animate({
-  opacity: 1,
-  duration: 1000,
-  delay: 1500
-});
-
-const subtitle = draw.text("x  →  sen(x)", {
+const subtitle = draw.text("x = sen(7t)   ·   y = sen(9t)", {
   x: centerX,
   y: canvasHeight * 0.86,
   fill: "#182321",
@@ -202,15 +135,8 @@ const subtitle = draw.text("x  →  sen(x)", {
 subtitle.animate({
   opacity: 1,
   duration: 900,
-  delay: 5000,
+  delay: 1800,
   easing: "easeOut"
-});
-
-subtitle.animate({
-  fill: "#F7F8F2",
-  duration: 3000,
-  delay: 4100,
-  easing: "easeInOut"
 });
 
 draw.wait(20000);`;
@@ -227,7 +153,7 @@ function escapeHtml(value) {
 }
 
 function highlightCode(value) {
-  const tokenPattern = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:const|let|var|new|return|true|false|null|undefined)\b|\b(?:draw|circle|dot|rect|line|polygon|arc|arrow|path|trace|axes|functionGraph|FunctionGraph|background|text|tex|group|animate|Bezier|moveTo|shift|scaleTo|rotate|setColor|addUpdater)\b|\b\d+(?:\.\d+)?\b|\b(?:x|y|x1|y1|x2|y2|radius|width|height|fill|border|borderWidth|borderStyle|gridColor|majorGridColor|minorGridColor|axisColor|axisWidth|majorStep|minorStep|xMajorStep|yMajorStep|xMinorStep|yMinorStep|opacity|scale|rotation|duration|delay|easing|fontSize|anchor|points|startAngle|endAngle|xRange|yRange|samples|d|source)\b/g;
+  const tokenPattern = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:const|let|var|new|return|true|false|null|undefined)\b|\b(?:draw|circle|dot|rect|line|polygon|arc|arrow|path|trace|axes|functionGraph|FunctionGraph|background|text|tex|group|animate|Create|FillIn|CreateFillIn|Bezier|moveTo|shift|scaleTo|rotate|setColor|addUpdater)\b|\b\d+(?:\.\d+)?\b|\b(?:x|y|x1|y1|x2|y2|radius|width|height|fill|border|borderWidth|borderStyle|gridColor|majorGridColor|minorGridColor|axisColor|axisWidth|majorStep|minorStep|xMajorStep|yMajorStep|xMinorStep|yMinorStep|opacity|scale|rotation|duration|delay|easing|fontSize|anchor|points|startAngle|endAngle|xRange|yRange|samples|d|source|reveal|fillOpacity)\b/g;
   const highlightLine = line => escapeHtml(line).replace(tokenPattern, token => {
     if (token.startsWith('//') || token.startsWith('/*')) return `<span class="comment">${token}</span>`;
     if (token.startsWith('"') || token.startsWith("'")) {
@@ -236,7 +162,7 @@ function highlightCode(value) {
     }
     if (/^\d/.test(token)) return `<span class="number">${token}</span>`;
     if (/^(const|let|var|new|return|true|false|null|undefined)$/.test(token)) return `<span class="keyword">${token}</span>`;
-    if (/^(draw|circle|dot|rect|line|polygon|arc|arrow|path|trace|axes|functionGraph|FunctionGraph|background|text|tex|group|animate|Bezier|moveTo|shift|scaleTo|rotate|setColor|addUpdater)$/.test(token)) return `<span class="function">${token}</span>`;
+    if (/^(draw|circle|dot|rect|line|polygon|arc|arrow|path|trace|axes|functionGraph|FunctionGraph|background|text|tex|group|animate|Create|FillIn|CreateFillIn|Bezier|moveTo|shift|scaleTo|rotate|setColor|addUpdater)$/.test(token)) return `<span class="function">${token}</span>`;
     return `<span class="property">${token}</span>`;
   });
   return value.split('\n').map((line, index) => `<span class="${index + 1 === syntaxErrorLine ? 'syntax-error-line' : ''}">${highlightLine(line) || ' '}</span>`).join('\n');
@@ -278,6 +204,10 @@ const codeHints = {
   group: ['draw.group(members)', 'Agrupa figuras para moverlas y animarlas juntas.', 'add, remove, animate, shift, setColor'],
   wait: ['draw.wait(milliseconds)', 'Mantiene viva la escena para reproducir updaters.', 'Duración en milisegundos'],
   animate: ['shape.animate(props)', 'Anima cambios de propiedades en secuencia.', 'duration, delay, easing y propiedades de la figura'],
+  play: ['draw.play(effects, options)', 'Ejecuta efectos en paralelo y avanza la línea de tiempo.', 'duration, delay, easing'],
+  Create: ['Create(shape)', 'Dibuja progresivamente el borde de una figura.', 'shape'],
+  FillIn: ['FillIn(shape)', 'Revela progresivamente el relleno de una figura.', 'shape'],
+  CreateFillIn: ['CreateFillIn(shape)', 'Dibuja el borde y revela el relleno simultáneamente.', 'shape'],
   Bezier: ['Bezier(x1, y1, x2, y2)', 'Crea una curva cúbica con la misma forma que CSS.', 'x1 y x2 entre 0 y 1; se usa en easing'],
   fill: ['fill', 'Color interior de la figura. Usa none para dejarla hueca.', 'Por defecto: none'],
   border: ['border', 'Color del borde de la figura.', 'Por defecto: none'],
@@ -454,15 +384,111 @@ function makeDraw(scene) {
     FunctionGraph: (fn, props = {}) => scene.add('functionGraph', shapeProps('functionGraph', { fn, samples: 160, ...base, border: '#F07D62', borderWidth: 3 }, props)),
     background: (props = {}) => scene.add('background', { fill: '#F7F8F2', border: 'none', borderWidth: 0, borderStyle: 'solid', opacity: 1, ...props }),
     group: members => scene.group(members),
+    play: (effects, options = {}) => playEffects(scene, effects, options),
     wait: (duration = 1000) => { scene.duration = Math.max(scene.duration, Math.max(1, Number(duration))); return scene; },
     text: (value, props = {}) => scene.add('text', { text: value, x: 0, y: 0, fill: 'none', fontSize: 20, anchor: 'start', opacity: 1, ...props }),
     tex: (latex, props = {}) => scene.add('tex', { latex, x: 0, y: 0, width: 220, height: 60, opacity: 1, ...props })
   };
 }
 
+function Create(shape) {
+  return { type: 'create', shape };
+}
+
+function FillIn(shape) {
+  return { type: 'fillIn', shape };
+}
+
+function CreateFillIn(shape) {
+  return { type: 'createFillIn', shape };
+}
+
+function prepareEffectShape(shape, initialChanges) {
+  const initialProps = { ...shape.props, ...initialChanges };
+  shape.props = { ...shape.props, ...initialChanges };
+  shape.initialProps = { ...shape.initialProps, ...initialChanges };
+  shape.currentProps = { ...shape.currentProps, ...initialChanges };
+  shape.render(shape.currentProps);
+  return initialProps;
+}
+
+function scheduleEffect(scene, effect, start, duration, easing) {
+  const shape = effect.shape;
+  if (!shape?.scene || shape.scene !== scene) throw new Error('El efecto debe recibir una figura de la escena actual.');
+  const base = { ...shape.props };
+  if (effect.type === 'create') {
+    const from = prepareEffectShape(shape, { reveal: 0, fillOpacity: 0 });
+    const to = { ...from, reveal: 1 };
+    shape.props = { ...to };
+    return scene.addAnimation(shape, from, to, start, duration, easing);
+  }
+  if (effect.type === 'fillIn') {
+    const from = prepareEffectShape(shape, { fillReveal: 0, fillOpacity: 1 });
+    const to = { ...from, fillReveal: 1 };
+    shape.props = { ...to };
+    return scene.addAnimation(shape, from, to, start, duration, easing);
+  }
+  if (effect.type === 'createFillIn') {
+    const from = prepareEffectShape(shape, { reveal: 0, fillReveal: 0, fillOpacity: 1 });
+    const to = { ...from, reveal: 1, fillReveal: 1 };
+    shape.props = { ...to };
+    return scene.addAnimation(shape, from, to, start, duration, easing);
+  }
+  shape.props = { ...base };
+  return start;
+}
+
+function scheduleSimultaneousEffects(scene, effects, start, duration, easing) {
+  const byShape = new Map();
+  effects.forEach(effect => {
+    if (!effect?.shape) return;
+    const group = byShape.get(effect.shape) || [];
+    group.push(effect);
+    byShape.set(effect.shape, group);
+  });
+  let end = start;
+  byShape.forEach((group, shape) => {
+    const types = new Set(group.map(effect => effect.type));
+    if (types.has('createFillIn') || types.size < 2) {
+      group.forEach(effect => { end = Math.max(end, scheduleEffect(scene, effect, start, duration, easing)); });
+      return;
+    }
+    const from = prepareEffectShape(shape, {
+      ...(types.has('create') ? { reveal: 0 } : {}),
+      ...(types.has('fillIn') ? { fillReveal: 0, fillOpacity: 1 } : {})
+    });
+    const to = {
+      ...from,
+      ...(types.has('create') ? { reveal: 1 } : {}),
+      ...(types.has('fillIn') ? { fillReveal: 1 } : {})
+    };
+    shape.props = { ...to };
+    end = Math.max(end, scene.addAnimation(shape, from, to, start, duration, easing));
+  });
+  return end;
+}
+
+function playEffects(scene, effects, options = {}) {
+  const list = Array.isArray(effects) ? effects : [effects];
+  const duration = Math.max(1, Number(options.duration || 700));
+  const delay = Math.max(0, Number(options.delay || 0));
+  const easingNames = {
+    linear: t => t,
+    ease: Bezier(.25, .1, .25, 1),
+    easeIn: Bezier(.42, 0, 1, 1),
+    easeOut: Bezier(0, 0, .58, 1),
+    easeInOut: Bezier(.42, 0, .58, 1)
+  };
+  const easing = typeof options.easing === 'function' ? options.easing : easingNames[options.easing] || easingNames.easeOut;
+  const start = scene.timelineCursor + delay;
+  const end = scheduleSimultaneousEffects(scene, list, start, duration, easing);
+  scene.timelineCursor = Math.max(scene.timelineCursor, end);
+  return scene;
+}
+
 function validateSyntax() {
   try {
-    new Function('draw', 'Bezier', normalizeCode(editor.value));
+    new Function('draw', 'Bezier', 'Create', 'FillIn', 'CreateFillIn', normalizeCode(editor.value));
     syntaxErrorLine = null;
     syntaxStatus.textContent = 'Sin errores';
     syntaxStatus.classList.remove('has-error');
@@ -485,7 +511,7 @@ function runScene() {
   scene.reset();
   try {
     if (!validateSyntax()) { updateLineNumbers(); return null; }
-    new Function('draw', 'Bezier', normalizeCode(editor.value))(draw, Bezier);
+    new Function('draw', 'Bezier', 'Create', 'FillIn', 'CreateFillIn', normalizeCode(editor.value))(draw, Bezier, Create, FillIn, CreateFillIn);
     updateTimeline(0, 0, scene.duration);
     durationLabel.textContent = scene.duration ? `duración ${Math.ceil(scene.duration / 100) / 10}s` : 'sin animaciones';
     status.textContent = scene.duration ? 'Escena lista' : 'Añade una animación';
@@ -508,9 +534,6 @@ function updateTimeline(progress, current, duration) {
 }
 
 function setPlaybackUI(isPlaying) {
-  playButton.classList.toggle('is-playing', isPlaying);
-  playButton.querySelector('span:first-child').textContent = isPlaying ? '❚❚' : '▶';
-  playButton.querySelector('span:last-child').textContent = isPlaying ? 'Pausar' : 'Reproducir';
   timelinePlay.textContent = isPlaying ? '❚❚' : '▶';
   timelinePlay.setAttribute('aria-label', isPlaying ? 'Pausar animación' : 'Reproducir animación');
   timelinePlay.setAttribute('title', isPlaying ? 'Pausar' : 'Reproducir');
@@ -939,6 +962,17 @@ function drawExportShape(context, shape, pixelScale, scene) {
     ? [lineWidth * 4, lineWidth * 3]
     : props.borderStyle === 'dotted' ? [1 / (pixelScale * scale), Math.max(2, lineWidth * 3)] : [];
   context.setLineDash(dash);
+  const reveal = props.reveal === undefined || props.reveal === null ? 1 : Math.max(0, Math.min(1, Number(props.reveal)));
+  let revealLength = 0;
+  if (reveal < 1 && border) {
+    if (shape.type === 'circle' || shape.type === 'dot') revealLength = 2 * Math.PI * Math.max(0, Number(props.radius) || 0);
+    else if (shape.type === 'line' || shape.type === 'arrow') revealLength = Math.hypot((Number(props.x2) || 0) - (Number(props.x1) || 0), (Number(props.y2) || 0) - (Number(props.y1) || 0));
+    else if (shape.type === 'rect') revealLength = 2 * (Math.abs(Number(props.width) || 0) + Math.abs(Number(props.height) || 0));
+  }
+  if (revealLength > 0) {
+    context.setLineDash([revealLength * reveal, revealLength]);
+    context.lineDashOffset = 0;
+  }
   context.lineCap = props.borderStyle === 'dotted' ? 'round' : 'butt';
   context.lineWidth = lineWidth;
 
@@ -1474,6 +1508,10 @@ function commitCanvasDimensions() {
 }
 
 [canvasWidthInput, canvasHeightInput].forEach(input => input.addEventListener('change', commitCanvasDimensions));
+flipCanvasButton.addEventListener('click', () => {
+  const { width, height } = getCanvasDimensions();
+  setCanvasDimensions(height, width);
+});
 [exportWidth, exportHeight].forEach(input => input.addEventListener('input', () => {
   updateCustomExportDimensions(input);
   updateExportOutputSize();
@@ -1504,7 +1542,6 @@ exportForm.addEventListener('submit', event => {
   exportScene();
 });
 
-playButton.addEventListener('click', play);
 timelinePlay.addEventListener('click', play);
 timelineSlider.addEventListener('input', () => {
   if (!activeScene) activeScene = runScene();

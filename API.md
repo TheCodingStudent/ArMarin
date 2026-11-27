@@ -149,6 +149,40 @@ circle.animate({
 - `easing`: curva de velocidad.
 - Cualquier propiedad visual de la figura: `x`, `y`, `fill`, `border`, `borderWidth`, `opacity`, `scale`, `rotation`, etc.
 
+## Efectos tipo Manim
+
+Para animaciones habituales de entrada, ArMarin incluye `Create`, `FillIn` y `CreateFillIn`.
+Se usan con `draw.play()` y no requieren duplicar figuras.
+
+```js
+const circle = draw.circle({
+  x: 450,
+  y: 300,
+  radius: 120,
+  border: #4D9BC3,
+  borderWidth: 6,
+  fill: #A8E4C7
+});
+
+draw.play(Create(circle), { duration: 1200 });
+draw.play(FillIn(circle), { duration: 700 });
+```
+
+- `Create(shape)`: dibuja progresivamente el borde.
+- `FillIn(shape)`: hace crecer el relleno desde el centro hacia el borde, sin hacer un fade de opacidad.
+- `CreateFillIn(shape)`: dibuja el borde y revela el relleno simultáneamente.
+- `draw.play([effect1, effect2])`: ejecuta varios efectos simultáneamente.
+
+```js
+draw.play([Create(circle), FillIn(circle)], {
+  duration: 1200,
+  easing: easeInOut
+});
+```
+
+Las llamadas consecutivas a `draw.play()` avanzan la línea de tiempo. Los efectos
+comparten las opciones `duration`, `delay` y `easing`.
+
 Las llamadas encadenadas se ejecutan en secuencia:
 
 ```js

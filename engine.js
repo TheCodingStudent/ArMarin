@@ -36,11 +36,26 @@
       });
       const tag = { background: 'rect', circle: 'circle', dot: 'circle', rect: 'rect', line: 'line', arrow: 'line', polygon: 'polygon', arc: 'path', path: 'path', trace: 'path', functionGraph: 'path', axes: 'g', text: 'text', tex: 'foreignObject' }[type] || 'g';
       this.node = svgElement(tag); this.node.setAttribute('vector-effect', 'non-scaling-stroke');
+      this.fillNode = ['circle', 'dot', 'rect', 'polygon'].includes(type) ? svgElement(tag) : null;
+      this.revealNode = ['circle', 'dot'].includes(type) ? svgElement('path') : null;
+      if (this.fillNode) {
+        this.fillNode.setAttribute('vector-effect', 'non-scaling-stroke');
+        this.fillNode.setAttribute('pointer-events', 'none');
+      }
+      if (this.revealNode) {
+        this.revealNode.setAttribute('vector-effect', 'non-scaling-stroke');
+        this.revealNode.setAttribute('fill', 'none');
+        this.revealNode.setAttribute('pointer-events', 'none');
+      }
       this.tracePoints = []; this.traceLastTime = null;
       if (type === 'text') this.node.textContent = props.text || '';
       if (type === 'tex') { this.texNode = document.createElement('div'); this.texNode.className = 'armarin-tex'; this.lastTex = null; this.texTypeset = false; this.node.appendChild(this.texNode); }
       this.node.style.transformBox = 'fill-box'; this.node.style.transformOrigin = 'center';
-      if (type === 'background') { const defs = scene.svg.querySelector('defs'); scene.svg.insertBefore(this.node, defs ? defs.nextSibling : null); } else scene.svg.appendChild(this.node);
+      if (type === 'background') { const defs = scene.svg.querySelector('defs'); scene.svg.insertBefore(this.node, defs ? defs.nextSibling : null); } else {
+        scene.svg.appendChild(this.node);
+        if (this.fillNode) scene.svg.insertBefore(this.fillNode, this.node);
+        if (this.revealNode) scene.svg.appendChild(this.revealNode);
+      }
       scene.shapes.push(this); this.render();
     }
     animate(target = {}) {
@@ -224,7 +239,98 @@
       addLabel(yLabel, xToCanvas(xAxisAt), y - height / 2 - labelFontSize, 'middle', true);
       this.node.appendChild(labels);
     }
-    paint(p) { const border = p.border; const borderWidth = p.borderWidth; const fillOpacity = p.fillOpacity === undefined || p.fillOpacity === null ? 1 : p.fillOpacity; const borderOpacity = p.borderOpacity === undefined || p.borderOpacity === null ? 1 : p.borderOpacity; this.attr('fill', p.fill); this.attr('fill-opacity', p.fill === 'none' ? 0 : clamp(Number(fillOpacity), 0, 1)); this.attr('stroke', border); this.attr('stroke-opacity', border === 'none' ? 0 : clamp(Number(borderOpacity), 0, 1)); this.attr('stroke-width', borderWidth); const width = Math.max(1, Number(borderWidth || 1)); if (p.borderStyle === 'dashed') { this.attr('stroke-dasharray', `${width * 4} ${width * 3}`); this.attr('stroke-linecap', 'butt'); } else if (p.borderStyle === 'dotted') { this.attr('stroke-dasharray', `1 ${Math.max(2, width * 3)}`); this.attr('stroke-linecap', 'round'); } else { this.node.removeAttribute('stroke-dasharray'); this.node.removeAttribute('stroke-linecap'); } }
+    paint(p) {
+      const border = p.border;
+      const borderWidth = p.borderWidth;
+      const fillOpacity = p.fillOpacity === undefined || p.fillOpacity === null ? 1 : p.fillOpacity;
+      const fillReveal = p.fillReveal === undefined || p.fillReveal === null ? 1 : clamp(Number(p.fillReveal), 0, 1);
+      const borderOpacity = p.borderOpacity === undefined || p.borderOpacity === null ? 1 : p.borderOpacity;
+      this.attr('fill', p.fill);
+      this.attr('fill-opacity', p.fill === 'none' || fillReveal < 1 ? 0 : clamp(Number(fillOpacity), 0, 1));
+      this.attr('stroke', border);
+      this.attr('stroke-opacity', border === 'none' ? 0 : clamp(Number(borderOpacity), 0, 1));
+      this.attr('stroke-width', borderWidth);
+      if (this.fillNode) {
+        ['cx', 'cy', 'r', 'x', 'y', 'width', 'height', 'rx', 'ry', 'points'].forEach(key => {
+          const value = this.node.getAttribute(key);
+          if (value === null) this.fillNode.removeAttribute(key);
+          else this.fillNode.setAttribute(key, value);
+        });
+        this.fillNode.setAttribute('fill', p.fill || 'none');
+        this.fillNode.setAttribute('fill-opacity', p.fill === 'none' ? 0 : clamp(Number(fillOpacity), 0, 1));
+        this.fillNode.setAttribute('stroke', 'none');
+        if (fillReveal >= 1 || p.fill === 'none') this.fillNode.removeAttribute('clip-path');
+        else {
+          if (!this.fillClipPath) {
+            this.fillClipPath = svgElement('clipPath');
+            this.fillClipPathId = `fill-clip-${Math.random().toString(36).slice(2)}`;
+            this.fillClipPath.setAttribute('id', this.fillClipPathId);
+            const defs = this.scene.svg.querySelector('defs');
+            if (defs) defs.appendChild(this.fillClipPath);
+          }
+          // El radio debe seguir exactamente la curva de la animación: 0 -> r.
+          const fillProgress = fillReveal;
+          this.fillClipPath.replaceChildren();
+          const clipShape = svgElement(this.type === 'circle' || this.type === 'dot' ? 'circle' : this.type === 'rect' ? 'rect' : 'polygon');
+          if (this.type === 'circle' || this.type === 'dot') {
+            const diameter = 2 * Math.max(0, Number(p.radius) || 0);
+            clipShape.setAttribute('cx', p.x); clipShape.setAttribute('cy', p.y); clipShape.setAttribute('r', diameter * fillProgress / 2);
+          } else if (this.type === 'rect') {
+            clipShape.setAttribute('x', Number(p.x) - Number(p.width) * fillProgress / 2); clipShape.setAttribute('y', Number(p.y) - Number(p.height) * fillProgress / 2);
+            clipShape.setAttribute('width', Number(p.width) * fillProgress); clipShape.setAttribute('height', Number(p.height) * fillProgress);
+          } else {
+            const points = p.points || []; const center = points.reduce((sum, point) => [sum[0] + point[0], sum[1] + point[1]], [0, 0]).map(value => points.length ? value / points.length : 0);
+            clipShape.setAttribute('points', points.map(([x, y]) => `${center[0] + (x - center[0]) * fillProgress},${center[1] + (y - center[1]) * fillProgress}`).join(' '));
+          }
+          this.fillClipPath.appendChild(clipShape);
+          this.fillNode.setAttribute('clip-path', `url(#${this.fillClipPathId})`);
+        }
+      }
+      const width = Math.max(1, Number(borderWidth || 1));
+      const reveal = p.reveal === undefined || p.reveal === null ? 1 : clamp(Number(p.reveal), 0, 1);
+      if (reveal < 1 && border !== 'none' && Number(borderWidth) > 0) {
+        if (this.revealNode) {
+          const radius = Math.max(0, Number(p.radius) || 0);
+          const angle = reveal * Math.PI * 2;
+          const startX = Number(p.x) + radius * Math.sin(0);
+          const startY = Number(p.y) - radius;
+          const endX = Number(p.x) + radius * Math.sin(angle);
+          const endY = Number(p.y) - radius * Math.cos(angle);
+          const largeArc = reveal > 0.5 ? 1 : 0;
+          this.revealNode.setAttribute('d', reveal > 0 ? `M ${startX} ${startY} A ${radius} ${radius} 0 ${largeArc} 1 ${endX} ${endY}` : '');
+          this.revealNode.setAttribute('stroke', border);
+          this.revealNode.setAttribute('stroke-width', borderWidth);
+          this.revealNode.setAttribute('stroke-opacity', clamp(Number(p.opacity ?? 1) * Number(borderOpacity), 0, 1));
+          this.revealNode.setAttribute('stroke-linecap', p.borderStyle === 'dotted' ? 'round' : 'butt');
+          this.revealNode.setAttribute('stroke-dasharray', p.borderStyle === 'dashed' ? `${width * 4} ${width * 3}` : p.borderStyle === 'dotted' ? `1 ${Math.max(2, width * 3)}` : '');
+          this.revealNode.setAttribute('transform', `translate(${p.x || 0} ${p.y || 0}) rotate(${p.rotation || 0}) scale(${p.scale || 1}) translate(${-Number(p.x || 0)} ${-Number(p.y || 0)})`);
+          this.attr('stroke-opacity', 0);
+          this.node.removeAttribute('stroke-dasharray');
+          this.node.removeAttribute('stroke-dashoffset');
+          this.node.removeAttribute('pathLength');
+          return;
+        }
+        let length = 0;
+        if (this.type === 'circle' || this.type === 'dot') length = 2 * Math.PI * Math.max(0, Number(p.radius) || 0);
+        else if (this.type === 'line' || this.type === 'arrow') length = Math.hypot((Number(p.x2) || 0) - (Number(p.x1) || 0), (Number(p.y2) || 0) - (Number(p.y1) || 0));
+        else if (this.node.getTotalLength) length = this.node.getTotalLength();
+        if (length > 0) {
+          // Normaliza el perímetro para que el dash represente exactamente el
+          // progreso, independientemente de diferencias al medir la geometría.
+          this.attr('pathLength', 1);
+          this.attr('stroke-dasharray', `${reveal} 1`);
+          this.attr('stroke-dashoffset', 0);
+          this.node.setAttribute('stroke-linecap', 'butt');
+          return;
+        }
+      }
+      if (this.revealNode) this.revealNode.setAttribute('d', '');
+      this.node.removeAttribute('pathLength');
+      this.node.removeAttribute('stroke-dashoffset');
+      if (p.borderStyle === 'dashed') { this.attr('stroke-dasharray', `${width * 4} ${width * 3}`); this.attr('stroke-linecap', 'butt'); }
+      else if (p.borderStyle === 'dotted') { this.attr('stroke-dasharray', `1 ${Math.max(2, width * 3)}`); this.attr('stroke-linecap', 'round'); }
+      else { this.node.removeAttribute('stroke-dasharray'); this.node.removeAttribute('stroke-linecap'); }
+    }
     attr(key, value) { if (value !== undefined && value !== null) this.node.setAttribute(key, value); }
   }
 
@@ -244,11 +350,12 @@
   }
 
   class Scene {
-    constructor(svg) { const viewBox = svg.viewBox.baseVal; this.svg = svg; this.width = viewBox.width; this.height = viewBox.height; this.animations = []; this.shapes = []; this.groups = []; this.duration = 0; this.currentTime = 0; this.running = false; this.paused = false; this.rafId = null; this.lastFrame = 0; this.onUpdate = null; this.onDone = null; this.arrowMarkerId = `arrow-${Math.random().toString(36).slice(2)}`; this.createDefs(); }
+    constructor(svg) { const viewBox = svg.viewBox.baseVal; this.svg = svg; this.width = viewBox.width; this.height = viewBox.height; this.animations = []; this.shapes = []; this.groups = []; this.duration = 0; this.currentTime = 0; this.running = false; this.paused = false; this.rafId = null; this.lastFrame = 0; this.onUpdate = null; this.onDone = null; this.timelineCursor = 0; this.arrowMarkerId = `arrow-${Math.random().toString(36).slice(2)}`; this.createDefs(); }
     createDefs() { const defs = svgElement('defs'); const marker = svgElement('marker'); marker.setAttribute('id', this.arrowMarkerId); marker.setAttribute('markerWidth', 8); marker.setAttribute('markerHeight', 8); marker.setAttribute('refX', 7); marker.setAttribute('refY', 3); marker.setAttribute('orient', 'auto'); const path = svgElement('path'); path.setAttribute('d', 'M0,0 L0,6 L7,3 z'); path.setAttribute('fill', '#182321'); marker.appendChild(path); defs.appendChild(marker); this.svg.appendChild(defs); }
-    reset() { if (this.rafId) cancelAnimationFrame(this.rafId); this.svg.replaceChildren(); this.createDefs(); this.animations = []; this.shapes = []; this.groups = []; this.duration = 0; this.currentTime = 0; this.running = false; this.paused = false; }
+    reset() { if (this.rafId) cancelAnimationFrame(this.rafId); this.svg.replaceChildren(); this.createDefs(); this.animations = []; this.shapes = []; this.groups = []; this.duration = 0; this.currentTime = 0; this.running = false; this.paused = false; this.timelineCursor = 0; }
     add(type, props) { return new Shape(this, type, props); }
     group(members) { return new ShapeGroup(this, members); }
+    addAnimation(shape, from, to, start, duration, selectedEasing) { const end = start + Math.max(1, Number(duration) || 1); this.animations.push({ shape, from: { ...from }, to: { ...to }, start, end, easing: selectedEasing }); this.duration = Math.max(this.duration, end); return end; }
     renderAt(elapsed) {
       const shapes = new Map(); this.shapes.forEach(shape => shapes.set(shape, [])); this.animations.forEach(anim => { if (!shapes.has(anim.shape)) shapes.set(anim.shape, []); shapes.get(anim.shape).push(anim); });
       shapes.forEach((animations, shape) => { if (shape.type === 'trace') return; let values = { ...(shape.initialProps || shape.props) }; for (const anim of animations) { if (elapsed < anim.start) break; if (elapsed >= anim.end) { values = { ...anim.to }; continue; } const progress = clamp((elapsed - anim.start) / (anim.end - anim.start), 0, 1); const t = anim.easing(progress); values = { ...anim.from }; Object.keys(anim.to).forEach(key => { if (typeof anim.to[key] === 'number' && typeof anim.from[key] === 'number') values[key] = anim.from[key] + (anim.to[key] - anim.from[key]) * t; else if (key === 'fill' && (anim.from[key] === 'none' || anim.to[key] === 'none')) { values[key] = anim.from[key] === 'none' ? anim.to[key] : anim.from[key]; values.fillOpacity = anim.from[key] === 'none' ? t : 1 - t; } else if (key === 'border' && (anim.from[key] === 'none' || anim.to[key] === 'none')) { values[key] = anim.from[key] === 'none' ? anim.to[key] : anim.from[key]; values.borderOpacity = anim.from[key] === 'none' ? t : 1 - t; } else if (typeof anim.to[key] === 'string' && typeof anim.from[key] === 'string' && colorToRgb(anim.from[key]) && colorToRgb(anim.to[key])) values[key] = mixColor(anim.from[key], anim.to[key], t); else values[key] = progress < 1 ? anim.from[key] : anim.to[key]; }); break; } shape.currentProps = { ...values }; shape.updaters.forEach(updater => { const next = updater(shape, elapsed / 1000, values); if (next && typeof next === 'object') values = { ...values, ...next }; shape.currentProps = { ...values }; }); shape.render(values); });

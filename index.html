@@ -86,10 +86,6 @@
               <p><span id="sceneBreadcrumb" class="breadcrumb">escena</span><span class="crumb-separator">›</span><span id="sceneStatus">Lista para reproducir</span></p>
             </div>
             <div class="stage-actions">
-              <button class="play-button" id="playButton" type="button">
-                <span class="play-icon" aria-hidden="true">▶</span>
-                <span>Reproducir</span>
-              </button>
               <div class="export-size-controls">
                 <button class="export-button" id="exportButton" type="button">
                   <span aria-hidden="true">↓</span>
@@ -97,19 +93,20 @@
                 </button>
                 <div class="canvas-size-control" role="group" aria-label="Dimensiones del canvas">
                   <span class="canvas-size-label">Canvas</span>
-                  <input id="canvasWidth" type="number" min="320" max="7680" step="1" value="1080" required aria-label="Ancho del canvas" />
+                  <input id="canvasWidth" type="number" min="320" max="7680" step="1" value="1920" required aria-label="Ancho del canvas" />
                   <span aria-hidden="true">×</span>
-                  <input id="canvasHeight" type="number" min="320" max="7680" step="1" value="1920" required aria-label="Alto del canvas" />
+                  <input id="canvasHeight" type="number" min="320" max="7680" step="1" value="1080" required aria-label="Alto del canvas" />
+                  <button id="flipCanvasButton" class="canvas-flip-button" type="button" aria-label="Intercambiar ancho y alto del canvas" title="Intercambiar ancho y alto">↔</button>
                 </div>
               </div>
             </div>
           </div>
           <div class="stage-frame">
             <div id="stageCanvas" class="stage-canvas">
-              <svg id="stage" viewBox="0 0 1080 1920" role="img" aria-label="Escenario de animación"></svg>
+              <svg id="stage" viewBox="0 0 1920 1080" role="img" aria-label="Escenario de animación"></svg>
               <div id="coordinateIndicator" class="coordinate-indicator" aria-hidden="true">x: 0 · y: 0</div>
             </div>
-            <div class="stage-caption"><span id="canvasSizeLabel">1080 × 1920</span><span id="durationLabel">duración —</span></div>
+            <div class="stage-caption"><span id="canvasSizeLabel">1920 × 1080</span><span id="durationLabel">duración —</span></div>
           </div>
           <div class="timeline" aria-label="Controles de reproducción">
             <button id="timelinePlay" class="timeline-play" type="button" aria-label="Reproducir animación" title="Reproducir">▶</button>
@@ -194,7 +191,7 @@
         <div class="docs-intro">
           <span class="section-kicker">Referencia</span>
           <h2 id="docsTitle">Construye tu escena</h2>
-          <p>Las coordenadas usan píxeles del canvas, que inicia en 1080 × 1920 y puedes ajustar junto a Exportar. La vista previa y la salida conservan su proporción. Crea geometrías con <code>draw</code> y encadena cambios con <code>.animate()</code>.</p>
+          <p>Las coordenadas usan píxeles del canvas, que inicia en 1920 × 1080 y puedes ajustar junto a Exportar. La vista previa y la salida conservan su proporción. Crea geometrías con <code>draw</code> y encadena cambios con <code>.animate()</code>.</p>
           <button id="backToEditor" class="back-button" type="button">← Volver al editor</button>
         </div>
         <div class="docs-layout">
