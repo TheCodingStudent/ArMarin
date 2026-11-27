@@ -62,7 +62,7 @@
     clearUpdaters() { this.updaters = []; return this; }
     render(values = this.props) {
       const p = values;
-      if (this.type === 'background') { this.attr('x', 0); this.attr('y', 0); this.attr('width', 900); this.attr('height', 560); }
+      if (this.type === 'background') { this.attr('x', 0); this.attr('y', 0); this.attr('width', this.scene.width); this.attr('height', this.scene.height); }
       if (this.type === 'circle' || this.type === 'dot') { this.attr('cx', p.x); this.attr('cy', p.y); this.attr('r', p.radius); }
       if (this.type === 'rect') { this.attr('x', p.x - p.width / 2); this.attr('y', p.y - p.height / 2); this.attr('width', p.width); this.attr('height', p.height); this.attr('rx', p.radius); this.attr('ry', p.radius); }
       if (this.type === 'line' || this.type === 'arrow') { this.attr('x1', p.x1); this.attr('y1', p.y1); this.attr('x2', p.x2); this.attr('y2', p.y2); }
@@ -78,7 +78,7 @@
       this.node.style.opacity = clamp(Number(p.opacity === undefined || p.opacity === null ? 1 : p.opacity), 0, 1); this.node.style.transform = `rotate(${p.rotation || 0}deg) scale(${p.scale || 1})`;
     }
     renderFunctionGraph(p) {
-      const axes = p.axes; const xRange = p.xRange || (axes && axes.props.xRange) || [-5, 5]; const yRange = p.yRange || (axes && axes.props.yRange) || [-3, 3]; const width = p.width || (axes && axes.props.width) || 700; const height = p.height || (axes && axes.props.height) || 400; const centerX = p.x !== undefined && p.x !== null ? p.x : axes && axes.props.x !== undefined ? axes.props.x : 450; const centerY = p.y !== undefined && p.y !== null ? p.y : axes && axes.props.y !== undefined ? axes.props.y : 280;
+      const axes = p.axes; const xRange = p.xRange || (axes && axes.props.xRange) || [-5, 5]; const yRange = p.yRange || (axes && axes.props.yRange) || [-3, 3]; const width = p.width || (axes && axes.props.width) || this.scene.width * .78; const height = p.height || (axes && axes.props.height) || this.scene.height * .72; const centerX = p.x !== undefined && p.x !== null ? p.x : axes && axes.props.x !== undefined ? axes.props.x : this.scene.width / 2; const centerY = p.y !== undefined && p.y !== null ? p.y : axes && axes.props.y !== undefined ? axes.props.y : this.scene.height / 2;
       if (axes && axes.clipPathId) this.node.setAttribute('clip-path', `url(#${axes.clipPathId})`);
       const map = axes && axes.toCanvas ? value => axes.toCanvas(value[0], value[1]) : ([x, y]) => ({ x: centerX - width / 2 + ((x - xRange[0]) / (xRange[1] - xRange[0])) * width, y: centerY + height / 2 - ((y - yRange[0]) / (yRange[1] - yRange[0])) * height });
       const points = []; const samples = Math.max(20, Number(p.samples || 160)); for (let i = 0; i <= samples; i += 1) { const x = xRange[0] + (xRange[1] - xRange[0]) * i / samples; const y = Number(p.fn ? p.fn(x) : NaN); if (Number.isFinite(y)) points.push(map([x, y])); }
@@ -96,7 +96,29 @@
     }
     clearTrace() { this.tracePoints = []; this.traceLastTime = null; this.currentProps = { ...this.currentProps, d: '' }; this.render(this.currentProps); return this; }
     renderAxes(p) {
-      this.node.replaceChildren(); const xRange = p.xRange || [-5, 5]; const yRange = p.yRange || [-3, 3]; const width = p.width || 700; const height = p.height || 400; const x = p.x === undefined || p.x === null ? 450 : p.x; const y = p.y === undefined || p.y === null ? 280 : p.y; const xToCanvas = value => x - width / 2 + ((value - xRange[0]) / (xRange[1] - xRange[0])) * width; const yToCanvas = value => y + height / 2 - ((value - yRange[0]) / (yRange[1] - yRange[0])) * height;
+      const xRange = p.xRange || [-5, 5];
+      const yRange = p.yRange || [-3, 3];
+      const width = p.width || this.scene.width * .78;
+      const height = p.height || this.scene.height * .72;
+      const x = p.x === undefined || p.x === null ? this.scene.width / 2 : p.x;
+      const y = p.y === undefined || p.y === null ? this.scene.height / 2 : p.y;
+      const xAxisAt = p.xAxisAt === undefined || p.xAxisAt === null ? 0 : Number(p.xAxisAt);
+      const yAxisAt = p.yAxisAt === undefined || p.yAxisAt === null ? 0 : Number(p.yAxisAt);
+      const majorX = Math.max(0.0001, Number(p.xMajorStep !== undefined ? p.xMajorStep : p.majorStep !== undefined ? p.majorStep : 1));
+      const majorY = Math.max(0.0001, Number(p.yMajorStep !== undefined ? p.yMajorStep : p.majorStep !== undefined ? p.majorStep : 1));
+      const minorX = Math.max(0.0001, Number(p.xMinorStep !== undefined ? p.xMinorStep : p.minorStep !== undefined ? p.minorStep : majorX / 2));
+      const minorY = Math.max(0.0001, Number(p.yMinorStep !== undefined ? p.yMinorStep : p.minorStep !== undefined ? p.minorStep : majorY / 2));
+      const tickLabels = p.showTickLabels !== false;
+      const xLabel = p.xLabel === undefined || p.xLabel === null ? 'X' : String(p.xLabel);
+      const yLabel = p.yLabel === undefined || p.yLabel === null ? 'Y' : String(p.yLabel);
+      const labelColor = p.labelColor || p.axisColor || p.border || '#182321';
+      const labelFontSize = Math.max(8, Number(p.labelFontSize) || 12);
+      const signature = JSON.stringify([x, y, width, height, xRange, yRange, xAxisAt, yAxisAt, majorX, majorY, minorX, minorY, p.minorGridColor || '#edf0e9', p.minorGridWidth === undefined ? 1 : p.minorGridWidth, p.majorGridColor || p.gridColor || '#dfe7df', p.majorGridWidth === undefined ? 1 : p.majorGridWidth, p.axisColor || p.border || '#182321', p.axisWidth === undefined ? (p.borderWidth === undefined ? 2 : p.borderWidth) : p.axisWidth, tickLabels, xLabel, yLabel, labelColor, labelFontSize]);
+      if (this.axesRenderSignature === signature) return;
+      this.axesRenderSignature = signature;
+      this.node.replaceChildren();
+      const xToCanvas = value => x - width / 2 + ((value - xRange[0]) / (xRange[1] - xRange[0])) * width;
+      const yToCanvas = value => y + height / 2 - ((value - yRange[0]) / (yRange[1] - yRange[0])) * height;
       if (!this.clipPathId) {
         this.clipPathId = `clip-${Math.random().toString(36).slice(2)}`;
         const defs = this.scene.svg.querySelector('defs');
@@ -107,12 +129,100 @@
         if (defs) defs.appendChild(this.clipPath);
       }
       this.clipRect.setAttribute('x', x - width / 2); this.clipRect.setAttribute('y', y - height / 2); this.clipRect.setAttribute('width', width); this.clipRect.setAttribute('height', height);
-      const majorX = Math.max(0.0001, Number(p.xMajorStep !== undefined ? p.xMajorStep : p.majorStep !== undefined ? p.majorStep : 1)); const majorY = Math.max(0.0001, Number(p.yMajorStep !== undefined ? p.yMajorStep : p.majorStep !== undefined ? p.majorStep : 1)); const minorX = Math.max(0.0001, Number(p.xMinorStep !== undefined ? p.xMinorStep : p.minorStep !== undefined ? p.minorStep : majorX / 2)); const minorY = Math.max(0.0001, Number(p.yMinorStep !== undefined ? p.yMinorStep : p.minorStep !== undefined ? p.minorStep : majorY / 2));
-      const addVerticalLines = (group, step, color, strokeWidth) => { group.setAttribute('stroke', color); group.setAttribute('stroke-width', strokeWidth); const first = Math.ceil(xRange[0] / step) * step; for (let value = first, count = 0; value <= xRange[1] + step / 1000 && count < 2000; value += step, count += 1) { const line = svgElement('line'); line.setAttribute('x1', xToCanvas(value)); line.setAttribute('x2', xToCanvas(value)); line.setAttribute('y1', y - height / 2); line.setAttribute('y2', y + height / 2); group.appendChild(line); } };
-      const addHorizontalLines = (group, step, color, strokeWidth) => { group.setAttribute('stroke', color); group.setAttribute('stroke-width', strokeWidth); const first = Math.ceil(yRange[0] / step) * step; for (let value = first, count = 0; value <= yRange[1] + step / 1000 && count < 2000; value += step, count += 1) { const line = svgElement('line'); line.setAttribute('x1', x - width / 2); line.setAttribute('x2', x + width / 2); line.setAttribute('y1', yToCanvas(value)); line.setAttribute('y2', yToCanvas(value)); group.appendChild(line); } };
-      const minorGrid = svgElement('g'); addVerticalLines(minorGrid, minorX, p.minorGridColor || '#edf0e9', p.minorGridWidth === undefined ? 1 : p.minorGridWidth); addHorizontalLines(minorGrid, minorY, p.minorGridColor || '#edf0e9', p.minorGridWidth === undefined ? 1 : p.minorGridWidth); this.node.appendChild(minorGrid);
-      const majorGrid = svgElement('g'); addVerticalLines(majorGrid, majorX, p.majorGridColor || p.gridColor || '#dfe7df', p.majorGridWidth === undefined ? 1 : p.majorGridWidth); addHorizontalLines(majorGrid, majorY, p.majorGridColor || p.gridColor || '#dfe7df', p.majorGridWidth === undefined ? 1 : p.majorGridWidth); this.node.appendChild(majorGrid);
-      const axis = svgElement('g'); axis.setAttribute('stroke', p.axisColor || p.border || '#182321'); axis.setAttribute('stroke-width', p.axisWidth === undefined ? (p.borderWidth === undefined ? 2 : p.borderWidth) : p.axisWidth); const horizontal = svgElement('line'); horizontal.setAttribute('x1', x - width / 2); horizontal.setAttribute('x2', x + width / 2); horizontal.setAttribute('y1', yToCanvas(0)); horizontal.setAttribute('y2', yToCanvas(0)); axis.appendChild(horizontal); const vertical = svgElement('line'); vertical.setAttribute('x1', xToCanvas(0)); vertical.setAttribute('x2', xToCanvas(0)); vertical.setAttribute('y1', y - height / 2); vertical.setAttribute('y2', y + height / 2); axis.appendChild(vertical); this.node.appendChild(axis);
+      const addVerticalLines = (group, step, color, strokeWidth) => {
+        group.setAttribute('stroke', color); group.setAttribute('stroke-width', strokeWidth);
+        const first = Math.ceil(xRange[0] / step) * step;
+        for (let index = 0; index < 2000; index += 1) {
+          const value = first + index * step;
+          if (value > xRange[1] + step / 1000) break;
+          const line = svgElement('line');
+          line.setAttribute('x1', xToCanvas(value)); line.setAttribute('x2', xToCanvas(value));
+          line.setAttribute('y1', y - height / 2); line.setAttribute('y2', y + height / 2);
+          group.appendChild(line);
+        }
+      };
+      const addHorizontalLines = (group, step, color, strokeWidth) => {
+        group.setAttribute('stroke', color); group.setAttribute('stroke-width', strokeWidth);
+        const first = Math.ceil(yRange[0] / step) * step;
+        for (let index = 0; index < 2000; index += 1) {
+          const value = first + index * step;
+          if (value > yRange[1] + step / 1000) break;
+          const line = svgElement('line');
+          line.setAttribute('x1', x - width / 2); line.setAttribute('x2', x + width / 2);
+          line.setAttribute('y1', yToCanvas(value)); line.setAttribute('y2', yToCanvas(value));
+          group.appendChild(line);
+        }
+      };
+      const minorGrid = svgElement('g');
+      addVerticalLines(minorGrid, minorX, p.minorGridColor || '#edf0e9', p.minorGridWidth === undefined ? 1 : p.minorGridWidth);
+      addHorizontalLines(minorGrid, minorY, p.minorGridColor || '#edf0e9', p.minorGridWidth === undefined ? 1 : p.minorGridWidth);
+      this.node.appendChild(minorGrid);
+      const majorGrid = svgElement('g');
+      addVerticalLines(majorGrid, majorX, p.majorGridColor || p.gridColor || '#dfe7df', p.majorGridWidth === undefined ? 1 : p.majorGridWidth);
+      addHorizontalLines(majorGrid, majorY, p.majorGridColor || p.gridColor || '#dfe7df', p.majorGridWidth === undefined ? 1 : p.majorGridWidth);
+      this.node.appendChild(majorGrid);
+      const axis = svgElement('g');
+      axis.setAttribute('stroke', p.axisColor || p.border || '#182321');
+      axis.setAttribute('stroke-width', p.axisWidth === undefined ? (p.borderWidth === undefined ? 2 : p.borderWidth) : p.axisWidth);
+      const horizontal = svgElement('line');
+      horizontal.setAttribute('x1', x - width / 2); horizontal.setAttribute('x2', x + width / 2);
+      horizontal.setAttribute('y1', yToCanvas(yAxisAt)); horizontal.setAttribute('y2', yToCanvas(yAxisAt));
+      axis.appendChild(horizontal);
+      const vertical = svgElement('line');
+      vertical.setAttribute('x1', xToCanvas(xAxisAt)); vertical.setAttribute('x2', xToCanvas(xAxisAt));
+      vertical.setAttribute('y1', y - height / 2); vertical.setAttribute('y2', y + height / 2);
+      axis.appendChild(vertical);
+      this.node.appendChild(axis);
+
+      const labels = svgElement('g');
+      labels.setAttribute('fill', labelColor);
+      labels.setAttribute('font-family', 'Manrope, sans-serif');
+      labels.setAttribute('font-size', labelFontSize);
+      labels.setAttribute('pointer-events', 'none');
+      const addLabel = (text, labelX, labelY, anchor, title = false) => {
+        if (!text) return;
+        const label = svgElement('text');
+        label.textContent = text;
+        label.setAttribute('x', labelX); label.setAttribute('y', labelY);
+        label.setAttribute('text-anchor', anchor);
+        label.setAttribute('dominant-baseline', 'middle');
+        label.setAttribute('font-weight', title ? 700 : 400);
+        label.setAttribute('paint-order', 'stroke');
+        label.setAttribute('stroke', '#fff');
+        label.setAttribute('stroke-width', '3');
+        labels.appendChild(label);
+      };
+      const formatTick = value => {
+        const rounded = Number(value.toPrecision(10));
+        return Object.is(rounded, -0) ? '0' : String(rounded);
+      };
+      const isCrossingTick = (value, axisAt, step) => Math.abs(value - axisAt) <= Math.max(step * 1e-9, Number.EPSILON * Math.max(Math.abs(axisAt), 1) * 16);
+      if (tickLabels) {
+        const horizontalAxisY = yAxisAt >= yRange[0] && yAxisAt <= yRange[1] ? yToCanvas(yAxisAt) : y + height / 2;
+        const verticalAxisX = xAxisAt >= xRange[0] && xAxisAt <= xRange[1] ? xToCanvas(xAxisAt) : x - width / 2;
+        const belowAxis = horizontalAxisY < y + height / 2 - labelFontSize * 2;
+        const leftOfAxis = verticalAxisX > x - width / 2 + labelFontSize * 3;
+        const xLabelY = horizontalAxisY + (belowAxis ? labelFontSize * 1.5 : -labelFontSize * 1.5);
+        const yLabelX = verticalAxisX + (leftOfAxis ? -labelFontSize : labelFontSize);
+        const xAnchor = leftOfAxis ? 'end' : 'start';
+        const xInterval = Math.max(1, Math.ceil(44 / (majorX * width / (xRange[1] - xRange[0]))));
+        const yInterval = Math.max(1, Math.ceil(24 / (majorY * height / (yRange[1] - yRange[0]))));
+        const firstX = Math.ceil(xRange[0] / majorX) * majorX;
+        const firstY = Math.ceil(yRange[0] / majorY) * majorY;
+        for (let index = 0; index < 2000; index += 1) {
+          const value = firstX + index * majorX;
+          if (value > xRange[1] + majorX / 1000) break;
+          if (index % xInterval === 0 && !isCrossingTick(value, xAxisAt, majorX)) addLabel(formatTick(value), xToCanvas(value), xLabelY, 'middle');
+        }
+        for (let index = 0; index < 2000; index += 1) {
+          const value = firstY + index * majorY;
+          if (value > yRange[1] + majorY / 1000) break;
+          if (index % yInterval === 0 && !isCrossingTick(value, yAxisAt, majorY)) addLabel(formatTick(value), yLabelX, yToCanvas(value), xAnchor);
+        }
+      }
+      addLabel(xLabel, x + width / 2 + labelFontSize / 2, yToCanvas(yAxisAt), 'start', true);
+      addLabel(yLabel, xToCanvas(xAxisAt), y - height / 2 - labelFontSize, 'middle', true);
+      this.node.appendChild(labels);
     }
     paint(p) { const border = p.border; const borderWidth = p.borderWidth; const fillOpacity = p.fillOpacity === undefined || p.fillOpacity === null ? 1 : p.fillOpacity; const borderOpacity = p.borderOpacity === undefined || p.borderOpacity === null ? 1 : p.borderOpacity; this.attr('fill', p.fill); this.attr('fill-opacity', p.fill === 'none' ? 0 : clamp(Number(fillOpacity), 0, 1)); this.attr('stroke', border); this.attr('stroke-opacity', border === 'none' ? 0 : clamp(Number(borderOpacity), 0, 1)); this.attr('stroke-width', borderWidth); const width = Math.max(1, Number(borderWidth || 1)); if (p.borderStyle === 'dashed') { this.attr('stroke-dasharray', `${width * 4} ${width * 3}`); this.attr('stroke-linecap', 'butt'); } else if (p.borderStyle === 'dotted') { this.attr('stroke-dasharray', `1 ${Math.max(2, width * 3)}`); this.attr('stroke-linecap', 'round'); } else { this.node.removeAttribute('stroke-dasharray'); this.node.removeAttribute('stroke-linecap'); } }
     attr(key, value) { if (value !== undefined && value !== null) this.node.setAttribute(key, value); }
@@ -134,7 +244,7 @@
   }
 
   class Scene {
-    constructor(svg) { this.svg = svg; this.animations = []; this.shapes = []; this.groups = []; this.duration = 0; this.currentTime = 0; this.running = false; this.paused = false; this.rafId = null; this.lastFrame = 0; this.onUpdate = null; this.onDone = null; this.arrowMarkerId = `arrow-${Math.random().toString(36).slice(2)}`; this.createDefs(); }
+    constructor(svg) { const viewBox = svg.viewBox.baseVal; this.svg = svg; this.width = viewBox.width; this.height = viewBox.height; this.animations = []; this.shapes = []; this.groups = []; this.duration = 0; this.currentTime = 0; this.running = false; this.paused = false; this.rafId = null; this.lastFrame = 0; this.onUpdate = null; this.onDone = null; this.arrowMarkerId = `arrow-${Math.random().toString(36).slice(2)}`; this.createDefs(); }
     createDefs() { const defs = svgElement('defs'); const marker = svgElement('marker'); marker.setAttribute('id', this.arrowMarkerId); marker.setAttribute('markerWidth', 8); marker.setAttribute('markerHeight', 8); marker.setAttribute('refX', 7); marker.setAttribute('refY', 3); marker.setAttribute('orient', 'auto'); const path = svgElement('path'); path.setAttribute('d', 'M0,0 L0,6 L7,3 z'); path.setAttribute('fill', '#182321'); marker.appendChild(path); defs.appendChild(marker); this.svg.appendChild(defs); }
     reset() { if (this.rafId) cancelAnimationFrame(this.rafId); this.svg.replaceChildren(); this.createDefs(); this.animations = []; this.shapes = []; this.groups = []; this.duration = 0; this.currentTime = 0; this.running = false; this.paused = false; }
     add(type, props) { return new Shape(this, type, props); }
@@ -146,6 +256,7 @@
       this.groups.forEach(group => group.updaters.forEach(updater => updater(group, elapsed / 1000)));
       this.currentTime = clamp(elapsed, 0, this.duration); if (this.onUpdate) this.onUpdate(this.duration ? this.currentTime / this.duration : 0, this.currentTime, this.duration);
     }
+    resetTraces() { this.shapes.forEach(shape => { if (shape.type === 'trace') shape.clearTrace(); }); }
     play(onUpdate, onDone) { if (!this.duration) { if (onDone) onDone(); return; } if (onUpdate) this.onUpdate = onUpdate; if (onDone) this.onDone = onDone; if (this.currentTime >= this.duration) this.seek(0); this.running = true; this.paused = false; this.lastFrame = performance.now(); this.tick(); }
     tick() { if (!this.running) return; const now = performance.now(); this.currentTime += now - this.lastFrame; this.lastFrame = now; this.renderAt(this.currentTime); if (this.currentTime >= this.duration) { this.running = false; this.paused = false; this.renderAt(this.duration); if (this.onDone) this.onDone(); return; } this.rafId = requestAnimationFrame(() => this.tick()); }
     pause() { if (!this.running) return; this.running = false; this.paused = true; if (this.rafId) cancelAnimationFrame(this.rafId); }

@@ -85,15 +85,31 @@
               <span class="section-kicker">Vista previa</span>
               <p><span id="sceneBreadcrumb" class="breadcrumb">escena</span><span class="crumb-separator">›</span><span id="sceneStatus">Lista para reproducir</span></p>
             </div>
-            <button class="play-button" id="playButton" type="button">
-              <span class="play-icon" aria-hidden="true">▶</span>
-              <span>Reproducir</span>
-            </button>
+            <div class="stage-actions">
+              <button class="play-button" id="playButton" type="button">
+                <span class="play-icon" aria-hidden="true">▶</span>
+                <span>Reproducir</span>
+              </button>
+              <div class="export-size-controls">
+                <button class="export-button" id="exportButton" type="button">
+                  <span aria-hidden="true">↓</span>
+                  <span>Exportar</span>
+                </button>
+                <div class="canvas-size-control" role="group" aria-label="Dimensiones del canvas">
+                  <span class="canvas-size-label">Canvas</span>
+                  <input id="canvasWidth" type="number" min="320" max="7680" step="1" value="1080" required aria-label="Ancho del canvas" />
+                  <span aria-hidden="true">×</span>
+                  <input id="canvasHeight" type="number" min="320" max="7680" step="1" value="1920" required aria-label="Alto del canvas" />
+                </div>
+              </div>
+            </div>
           </div>
           <div class="stage-frame">
-            <svg id="stage" viewBox="0 0 900 560" role="img" aria-label="Escenario de animación"></svg>
-            <div id="coordinateIndicator" class="coordinate-indicator" aria-hidden="true">x: 0 · y: 0</div>
-            <div class="stage-caption"><span>900 × 560</span><span id="durationLabel">duración —</span></div>
+            <div id="stageCanvas" class="stage-canvas">
+              <svg id="stage" viewBox="0 0 1080 1920" role="img" aria-label="Escenario de animación"></svg>
+              <div id="coordinateIndicator" class="coordinate-indicator" aria-hidden="true">x: 0 · y: 0</div>
+            </div>
+            <div class="stage-caption"><span id="canvasSizeLabel">1080 × 1920</span><span id="durationLabel">duración —</span></div>
           </div>
           <div class="timeline" aria-label="Controles de reproducción">
             <button id="timelinePlay" class="timeline-play" type="button" aria-label="Reproducir animación" title="Reproducir">▶</button>
@@ -105,16 +121,96 @@
         </section>
       </section>
 
+      <dialog id="exportDialog" class="export-dialog" aria-labelledby="exportTitle">
+        <form id="exportForm" method="dialog">
+          <div class="export-dialog-header">
+            <div>
+              <span class="section-kicker">Salida WebM</span>
+              <h2 id="exportTitle">Exportar animación</h2>
+            </div>
+            <button id="exportClose" class="export-close" type="button" aria-label="Cerrar">×</button>
+          </div>
+
+          <div class="export-fields">
+            <div class="export-time-range">
+              <label>Inicio (s)<input id="exportStartTime" type="number" min="0" max="0" step="any" value="0" required /></label>
+              <label>Final (s)<input id="exportEndTime" type="number" min="0" max="0" step="any" value="0" required /></label>
+            </div>
+            <p class="export-range-help">Se exporta Inicio–Final; la duración se ajusta al frame más cercano según el FPS.</p>
+            <p id="exportRangeError" class="export-range-error" role="alert" hidden></p>
+
+            <label>
+              Resolución
+              <select id="exportResolution">
+                <option value="1280" selected>HD · lado largo 1280 px</option>
+                <option value="1920">Full HD · lado largo 1920 px</option>
+                <option value="3840">4K · lado largo 3840 px</option>
+                <option value="custom">Personalizada</option>
+              </select>
+            </label>
+            <p id="exportOutputSize" class="export-range-help" aria-live="polite">Salida: 720 × 1280 px</p>
+
+            <div id="exportCustomSize" class="export-custom-size" hidden>
+              <label>Ancho<input id="exportWidth" type="number" min="2" max="7680" step="2" value="720" /></label>
+              <label>Alto<input id="exportHeight" type="number" min="2" max="4320" step="2" value="1280" /></label>
+            </div>
+            <p class="export-range-help">La salida conserva la proporción del canvas; al editar un lado, el otro se ajusta automáticamente.</p>
+            <p id="exportSizeError" class="export-range-error" role="alert" hidden></p>
+
+            <label>
+              FPS
+              <select id="exportFps">
+                <option value="24">24 FPS</option>
+                <option value="30" selected>30 FPS</option>
+                <option value="60">60 FPS</option>
+                <option value="custom">Personalizado</option>
+              </select>
+            </label>
+
+            <label id="exportCustomFpsLabel" hidden>
+              FPS personalizado
+              <input id="exportCustomFps" type="number" min="1" max="120" value="30" />
+            </label>
+
+            <label>
+              Nombre de archivo
+              <input id="exportFileName" type="text" value="escena" />
+            </label>
+          </div>
+
+          <div id="exportProgress" class="export-progress" hidden>
+            <div class="export-progress-line"><span id="exportProgressText">Preparando…</span><span id="exportProgressPercent">0%</span></div>
+            <progress id="exportProgressBar" max="100" value="0"></progress>
+          </div>
+
+          <div class="export-dialog-actions">
+            <button id="exportCancel" class="export-secondary" type="button">Cancelar</button>
+            <button id="exportStart" class="export-primary" type="submit">Exportar WebM</button>
+          </div>
+        </form>
+      </dialog>
+
       <section id="docsView" class="docs docs-view is-hidden" aria-labelledby="docsTitle" aria-hidden="true">
         <div class="docs-intro">
           <span class="section-kicker">Referencia</span>
           <h2 id="docsTitle">Construye tu escena</h2>
-          <p>Las formas viven dentro del lienzo de 900 × 560. Crea una geometría con <code>draw</code> y encadena cambios con <code>.animate()</code>.</p>
+          <p>Las coordenadas usan píxeles del canvas, que inicia en 1080 × 1920 y puedes ajustar junto a Exportar. La vista previa y la salida conservan su proporción. Crea geometrías con <code>draw</code> y encadena cambios con <code>.animate()</code>.</p>
           <button id="backToEditor" class="back-button" type="button">← Volver al editor</button>
         </div>
-        <div class="docs-content">
-          <div class="docs-block">
-            <div class="docs-block-heading"><span class="docs-index">01</span><h3>Geometrías</h3></div>
+        <div class="docs-layout">
+          <nav class="docs-nav" aria-label="Secciones de la documentación">
+            <p class="docs-nav-title">En esta guía</p>
+            <a href="#docs-geometry"><span>01</span> Geometrías</a>
+            <a href="#docs-motion"><span>02</span> Movimiento</a>
+            <a href="#docs-axes"><span>03</span> Coordenadas y gráficas</a>
+            <a href="#docs-updaters"><span>04</span> Grupos y updaters</a>
+            <a href="#docs-background"><span>05</span> Fondo animable</a>
+            <a href="#docs-latex"><span>06</span> LaTeX</a>
+            <a href="#docs-bezier"><span>07</span> Curvas Bézier</a>
+          </nav>
+          <div class="docs-content">
+          <section id="docs-geometry" class="docs-block docs-section" aria-labelledby="docsGeometryTitle">
+            <div class="docs-block-heading"><span class="docs-index">01</span><h3 id="docsGeometryTitle">Geometrías</h3></div>
             <div class="geometry-list">
               <article class="geometry-item"><code>draw.circle(props)</code><div class="doc-example"><svg viewBox="0 0 120 72" aria-label="Ejemplo visual de un círculo"><path d="M12 60h96M18 66V8"/><circle class="hollow-example" cx="66" cy="35" r="18"/></svg><pre>draw.circle({
   x: 420, y: 280,
@@ -154,9 +250,9 @@
   opacity: 0
 })</pre></div><p>Texto colocado en una coordenada.</p><span>x · y · fontSize · anchor</span></article>
             </div>
-          </div>
-          <div class="docs-block api-block">
-            <div class="docs-block-heading"><span class="docs-index">02</span><h3>Movimiento</h3></div>
+          </section>
+          <section id="docs-motion" class="docs-block docs-section api-block" aria-labelledby="docsMotionTitle">
+            <div class="docs-block-heading"><span class="docs-index">02</span><h3 id="docsMotionTitle">Movimiento</h3></div>
             <p class="docs-copy">Toda geometría devuelve un objeto animable. Los cambios se ejecutan en secuencia sobre el mismo objeto. Los colores hexadecimales también se mezclan progresivamente. Los colores, <code>none</code> y las curvas conocidas pueden escribirse sin comillas.</p>
             <div class="motion-preview"><svg viewBox="0 0 460 105" aria-label="Ejemplo visual del movimiento"><path d="M18 81h422"/><path d="M74 68C170 5 246 101 345 28"/><circle cx="74" cy="68" r="7"/><circle cx="345" cy="28" r="7"/><path d="M323 28h24l-8-8M347 28l-8 8"/></svg><span>de x: 120 → x: 680</span></div>
             <pre class="docs-code"><span class="docs-keyword">const</span> punto = draw.circle({ x: 120, y: 180, radius: 24 });
@@ -164,7 +260,7 @@
 punto.animate({
   x: 680,
   duration: 1000,
-              easing: <span class="docs-string">"ease-in-out"</span>
+  easing: <span class="docs-string">"ease-in-out"</span>
 });</pre>
             <pre class="docs-code"><span class="docs-keyword">const</span> curve = Bezier(.42, 0, 1, 1);
 punto.animate({
@@ -184,20 +280,26 @@ punto.animate({
               <div><code>opacity</code><span>Opacidad entre 1 (opaco) y 0 (transparente).</span></div>
               <div><code>axes</code><span>Configura posición, tamaño, rangos, pasos y estilos de la cuadrícula matemática.</span></div>
             </div>
-          </div>
-        </div>
-        <div class="docs-block docs-extra-block">
-          <div class="docs-block-heading"><span class="docs-index">03</span><h3>Coordenadas y gráficas</h3></div>
-          <p class="docs-copy">Usa <code>axes</code> para convertir coordenadas matemáticas en píxeles. Después puedes dibujar funciones con <code>functionGraph</code>; las curvas se recortan al área de los ejes.</p>
-          <div class="doc-example docs-wide-example"><svg viewBox="0 0 460 150" aria-label="Ejemplo visual de ejes y función"><path d="M25 75h410M230 15v120" stroke="#182321"/><path d="M25 106C90 24 135 126 190 55S300 30 435 92" fill="none" stroke="#F07D62" stroke-width="3"/></svg><pre>const axes = draw.axes({
+          </section>
+          <section id="docs-axes" class="docs-block docs-section" aria-labelledby="docsAxesTitle">
+            <div class="docs-block-heading"><span class="docs-index">03</span><h3 id="docsAxesTitle">Coordenadas y gráficas</h3></div>
+            <p class="docs-copy">Usa <code>axes</code> para convertir coordenadas matemáticas en píxeles. <code>xAxisAt</code> y <code>yAxisAt</code> fijan el cruce (por defecto, <code>0, 0</code>); el valor numérico en ese cruce se omite. Los nombres <code>xLabel</code> y <code>yLabel</code> aparecen junto a los extremos de los ejes (por defecto, <code>"X"</code> y <code>"Y"</code>). Puedes ocultar los demás valores con <code>showTickLabels: false</code>. Después, dibuja funciones con <code>functionGraph</code>; las curvas se recortan al área de los ejes.</p>
+            <div class="doc-example docs-wide-example"><svg viewBox="0 0 460 150" aria-label="Ejemplo visual de ejes con valores y nombres"><path d="M25 75h410M230 15v120" stroke="#182321"/><path d="M25 106C90 24 135 126 190 55S300 30 435 92" fill="none" stroke="#F07D62" stroke-width="3"/><g class="axes-demo-label"><text x="25" y="94" text-anchor="middle">-3</text><text x="435" y="94" text-anchor="middle">3</text><text x="220" y="35" text-anchor="end">1</text><text x="220" y="115" text-anchor="end">-1</text><text x="445" y="75">X</text><text x="230" y="5" text-anchor="middle">Y</text></g></svg><pre>const axes = draw.axes({
   x: 450, y: 280,
   width: 700, height: 400,
   xRange: [-Math.PI, Math.PI],
   yRange: [-1.5, 1.5],
+  xAxisAt: 0,
+  yAxisAt: 0,
+  xLabel: "X",
+  yLabel: "Y",
   xMajorStep: 1,
   xMinorStep: .25,
   yMajorStep: .5,
   yMinorStep: .1,
+  showTickLabels: true,
+  labelColor: #182321,
+  labelFontSize: 12,
   majorGridWidth: 1,
   minorGridWidth: 1,
   majorGridColor: #dfe7df,
@@ -206,11 +308,11 @@ punto.animate({
   axisWidth: 2
 });
 draw.functionGraph(x => Math.sin(x), { axes });</pre></div>
-        </div>
-        <div class="docs-block docs-extra-block">
-          <div class="docs-block-heading"><span class="docs-index">04</span><h3>Grupos y updaters</h3></div>
-          <p class="docs-copy">Los grupos permiten mover varias figuras juntas. Un updater recalcula propiedades en cada frame y recibe <code>time</code> en segundos. Las figuras exponen propiedades actuales como <code>shape.x</code> y <code>shape.y</code>; usa <code>draw.wait()</code> para mantener viva una escena sin animaciones explícitas.</p>
-          <pre class="docs-code">const dot = draw.dot({ x: 300, y: 250, fill: #F07D62 });
+          </section>
+          <section id="docs-updaters" class="docs-block docs-section" aria-labelledby="docsUpdatersTitle">
+            <div class="docs-block-heading"><span class="docs-index">04</span><h3 id="docsUpdatersTitle">Grupos y updaters</h3></div>
+            <p class="docs-copy">Los grupos permiten mover varias figuras juntas. Un updater recalcula propiedades en cada frame y recibe <code>time</code> en segundos. Las figuras exponen propiedades actuales como <code>shape.x</code> y <code>shape.y</code>; usa <code>draw.wait()</code> para mantener viva una escena sin animaciones explícitas.</p>
+            <pre class="docs-code">const dot = draw.dot({ x: 300, y: 250, fill: #F07D62 });
 const label = draw.text("punto", { x: 300, y: 220, fill: #182321 });
 const group = draw.group([dot, label]);
 
@@ -220,7 +322,7 @@ dot.addUpdater((shape, time) =&gt; ({
 
 group.shift(80, 0);
 draw.wait(3000);</pre>
-          <pre class="docs-code"><span class="docs-keyword">const</span> dot = draw.dot({ x: 550, y: 280 });
+            <pre class="docs-code"><span class="docs-keyword">const</span> dot = draw.dot({ x: 550, y: 280 });
 draw.trace(dot, { border: #F07D62, borderWidth: 3 });
 
 dot.addUpdater((shape, time) =&gt; ({
@@ -230,18 +332,18 @@ dot.addUpdater((shape, time) =&gt; ({
 
 draw.wait(3000);</pre>
             <p class="docs-copy"><code>draw.trace(source)</code> graba la posición de una figura durante la reproducción y dibuja el recorrido acumulado.</p>
-          <pre class="docs-code">const dot = draw.dot({ x: 550, y: 280 });
+            <pre class="docs-code">const dot = draw.dot({ x: 550, y: 280 });
 dot.addUpdater((shape, time) =&gt; ({
   x: 450 + 100 * Math.cos(2 * Math.PI * time / 3),
   y: 280 + 100 * Math.sin(2 * Math.PI * time / 3)
 }));
 
 draw.wait(3000);</pre>
-        </div>
-        <div class="docs-block docs-extra-block">
-          <div class="docs-block-heading"><span class="docs-index">05</span><h3>Fondo animable</h3></div>
-          <p class="docs-copy">El fondo se comporta como una figura especial detrás del resto de objetos. Puedes cambiarlo y animarlo con la misma API.</p>
-          <pre class="docs-code">const background = draw.background({
+          </section>
+          <section id="docs-background" class="docs-block docs-section" aria-labelledby="docsBackgroundTitle">
+            <div class="docs-block-heading"><span class="docs-index">05</span><h3 id="docsBackgroundTitle">Fondo animable</h3></div>
+            <p class="docs-copy">El fondo se comporta como una figura especial detrás del resto de objetos. Puedes cambiarlo y animarlo con la misma API.</p>
+            <pre class="docs-code">const background = draw.background({
   fill: #F7F8F2
 });
 
@@ -249,28 +351,30 @@ background.animate({
   fill: #182321,
   duration: 1200
 });</pre>
-        </div>
-        <div class="docs-block docs-extra-block">
-          <div class="docs-block-heading"><span class="docs-index">06</span><h3>LaTeX</h3></div>
-          <p class="docs-copy">Renderiza expresiones matemáticas con <code>draw.tex()</code>. ArMarin usa MathJax cuando está disponible y conserva la expresión como fallback si no hay conexión.</p>
-          <div class="doc-example docs-wide-example"><svg viewBox="0 0 460 100" aria-label="Ejemplo visual de LaTeX"><text x="230" y="63" text-anchor="middle" fill="#182321" font-size="34">∫ f(x) dx = F(x)</text></svg><pre>draw.tex(String.raw`\frac{1}{2}\pi`, {
+          </section>
+          <section id="docs-latex" class="docs-block docs-section" aria-labelledby="docsLatexTitle">
+            <div class="docs-block-heading"><span class="docs-index">06</span><h3 id="docsLatexTitle">LaTeX</h3></div>
+            <p class="docs-copy">Renderiza expresiones matemáticas con <code>draw.tex()</code>. ArMarin usa MathJax cuando está disponible y conserva la expresión como fallback si no hay conexión.</p>
+            <div class="doc-example docs-wide-example"><svg viewBox="0 0 460 100" aria-label="Ejemplo visual de LaTeX"><text x="230" y="63" text-anchor="middle" fill="#182321" font-size="34">∫ f(x) dx = F(x)</text></svg><pre>draw.tex(String.raw`\frac{1}{2}\pi`, {
   x: 450,
   y: 100
 });</pre></div>
-        </div>
-        <div class="docs-block bezier-block">
-          <div class="docs-block-heading"><span class="docs-index">07</span><h3>Curvas Bézier</h3></div>
-          <p class="docs-copy">La curva controla el ritmo de una animación: el eje horizontal representa el tiempo y el vertical el progreso. Puedes usar nombres CSS o crear una curva propia.</p>
-          <div class="curve-grid">
-            <article class="curve-card"><div class="curve-card-heading"><code>linear</code><span>constante</span></div><svg class="curve-graph" viewBox="0 0 160 96" aria-label="Curva lineal"><path class="curve-axis" d="M10 86h140M10 86V10"/><path class="curve-line" d="M10 86L150 10"/></svg><small>linear</small></article>
-            <article class="curve-card"><div class="curve-card-heading"><code>ease</code><span>suave</span></div><svg class="curve-graph" viewBox="0 0 160 96" aria-label="Curva ease"><path class="curve-axis" d="M10 86h140M10 86V10"/><path class="curve-line" d="M10 86C52 82 47 10 150 10"/></svg><small>cubic-bezier(.25, .1, .25, 1)</small></article>
-            <article class="curve-card"><div class="curve-card-heading"><code>ease-in</code><span>acelera</span></div><svg class="curve-graph" viewBox="0 0 160 96" aria-label="Curva ease-in"><path class="curve-axis" d="M10 86h140M10 86V10"/><path class="curve-line" d="M10 86C72 86 103 64 150 10"/></svg><small>cubic-bezier(.42, 0, 1, 1)</small></article>
-            <article class="curve-card"><div class="curve-card-heading"><code>ease-out</code><span>desacelera</span></div><svg class="curve-graph" viewBox="0 0 160 96" aria-label="Curva ease-out"><path class="curve-axis" d="M10 86h140M10 86V10"/><path class="curve-line" d="M10 86C35 36 88 10 150 10"/></svg><small>cubic-bezier(0, 0, .58, 1)</small></article>
-            <article class="curve-card"><div class="curve-card-heading"><code>ease-in-out</code><span>entra y sale</span></div><svg class="curve-graph" viewBox="0 0 160 96" aria-label="Curva ease-in-out"><path class="curve-axis" d="M10 86h140M10 86V10"/><path class="curve-line" d="M10 86C52 86 61 10 89 10C121 10 120 10 150 10"/></svg><small>cubic-bezier(.42, 0, .58, 1)</small></article>
-            <article class="curve-card"><div class="curve-card-heading"><code>Bezier(...)</code><span>personalizada</span></div><svg class="curve-graph" viewBox="0 0 160 96" aria-label="Curva Bézier personalizada"><path class="curve-axis" d="M10 86h140M10 86V10"/><path class="curve-line curve-custom" d="M10 86C25 86 125 80 150 10"/></svg><small>Bezier(.15, .8, .85, .2)</small></article>
-          </div>
-          <pre class="docs-code"><span class="docs-keyword">const</span> curva = Bezier(.15, .8, .85, .2);
+          </section>
+          <section id="docs-bezier" class="docs-block docs-section" aria-labelledby="docsBezierTitle">
+            <div class="docs-block-heading"><span class="docs-index">07</span><h3 id="docsBezierTitle">Curvas Bézier</h3></div>
+            <p class="docs-copy">La curva controla el ritmo de una animación: el eje horizontal representa el tiempo y el vertical el progreso. Puedes usar nombres CSS o crear una curva propia.</p>
+            <div class="curve-grid">
+              <article class="curve-card"><div class="curve-card-heading"><code>linear</code><span>constante</span></div><svg class="curve-graph" viewBox="0 0 160 96" aria-label="Curva lineal"><path class="curve-axis" d="M10 86h140M10 86V10"/><path class="curve-line" d="M10 86L150 10"/></svg><small>linear</small></article>
+              <article class="curve-card"><div class="curve-card-heading"><code>ease</code><span>suave</span></div><svg class="curve-graph" viewBox="0 0 160 96" aria-label="Curva ease"><path class="curve-axis" d="M10 86h140M10 86V10"/><path class="curve-line" d="M10 86C52 82 47 10 150 10"/></svg><small>cubic-bezier(.25, .1, .25, 1)</small></article>
+              <article class="curve-card"><div class="curve-card-heading"><code>ease-in</code><span>acelera</span></div><svg class="curve-graph" viewBox="0 0 160 96" aria-label="Curva ease-in"><path class="curve-axis" d="M10 86h140M10 86V10"/><path class="curve-line" d="M10 86C72 86 103 64 150 10"/></svg><small>cubic-bezier(.42, 0, 1, 1)</small></article>
+              <article class="curve-card"><div class="curve-card-heading"><code>ease-out</code><span>desacelera</span></div><svg class="curve-graph" viewBox="0 0 160 96" aria-label="Curva ease-out"><path class="curve-axis" d="M10 86h140M10 86V10"/><path class="curve-line" d="M10 86C35 36 88 10 150 10"/></svg><small>cubic-bezier(0, 0, .58, 1)</small></article>
+              <article class="curve-card"><div class="curve-card-heading"><code>ease-in-out</code><span>entra y sale</span></div><svg class="curve-graph" viewBox="0 0 160 96" aria-label="Curva ease-in-out"><path class="curve-axis" d="M10 86h140M10 86V10"/><path class="curve-line" d="M10 86C52 86 61 10 89 10C121 10 120 10 150 10"/></svg><small>cubic-bezier(.42, 0, .58, 1)</small></article>
+              <article class="curve-card"><div class="curve-card-heading"><code>Bezier(...)</code><span>personalizada</span></div><svg class="curve-graph" viewBox="0 0 160 96" aria-label="Curva Bézier personalizada"><path class="curve-axis" d="M10 86h140M10 86V10"/><path class="curve-line curve-custom" d="M10 86C25 86 125 80 150 10"/></svg><small>Bezier(.15, .8, .85, .2)</small></article>
+            </div>
+            <pre class="docs-code"><span class="docs-keyword">const</span> curva = Bezier(.15, .8, .85, .2);
 circulo.animate({ x: 700, duration: 1000, easing: curva });</pre>
+          </section>
+          </div>
         </div>
       </section>
 

@@ -2,6 +2,20 @@
 
 ArMarin permite crear figuras SVG y animarlas directamente desde el editor del navegador.
 
+## Dimensiones del canvas y coordenadas
+
+El canvas inicia en `1080 × 1920` y sus dimensiones se pueden cambiar junto al botón Exportar. Las coordenadas de las figuras son píxeles del canvas; la vista previa y la exportación conservan su proporción.
+
+```js
+const { width, height } = draw.canvas;
+const center = draw.dot({
+  x: width / 2,
+  y: height / 2
+});
+```
+
+`draw.canvas.width` y `draw.canvas.height` contienen las dimensiones actuales y permiten posicionar elementos respecto al canvas.
+
 ## Crear figuras
 
 Todas las funciones reciben propiedades mediante un objeto. Las propiedades `fill` y `border` tienen por defecto el valor `none`. `borderWidth` comienza en `0` y `borderStyle` en `solid`.
@@ -347,20 +361,28 @@ La trayectoria se registra durante la reproducción y se reinicia al mover el ti
 
 ### `draw.axes(props)`
 
-Crea un sistema de coordenadas matemáticas. `xRange` y `yRange` definen el dominio visible.
+Crea un sistema de coordenadas matemáticas. `xRange` y `yRange` definen el dominio visible. Si se omiten, su centro coincide con el centro del canvas y su área ocupa aproximadamente el 78 % del ancho y el 72 % del alto.
 
 ```js
+const { width, height } = draw.canvas;
 const axes = draw.axes({
-  x: 450,
-  y: 280,
-  width: 700,
-  height: 400,
+  x: width / 2,
+  y: height / 2,
+  width: width * 0.78,
+  height: height * 0.72,
   xRange: [-Math.PI, Math.PI],
   yRange: [-1.5, 1.5],
+  xAxisAt: 0,
+  yAxisAt: 0,
+  xLabel: "X",
+  yLabel: "Y",
   xMajorStep: 1,
   xMinorStep: 0.25,
   yMajorStep: 0.5,
   yMinorStep: 0.1,
+  showTickLabels: true,
+  labelColor: #182321,
+  labelFontSize: 12,
   majorGridColor: #dfe7df,
   majorGridWidth: 1,
   minorGridColor: #edf0e9,
@@ -372,9 +394,14 @@ const axes = draw.axes({
 
 Propiedades principales:
 
-- `x`, `y`: posición central del sistema en píxeles.
+- `x`, `y`: posición central del sistema en píxeles del canvas.
 - `width`, `height`: tamaño del área de coordenadas.
 - `xRange`, `yRange`: rangos matemáticos visibles.
+- `xAxisAt`: coordenada X donde cruza el eje vertical; por defecto, `0`.
+- `yAxisAt`: coordenada Y donde cruza el eje horizontal; por defecto, `0`.
+- `xLabel`, `yLabel`: nombres junto a los extremos de los ejes; por defecto, `"X"` y `"Y"`. Usa una cadena vacía para ocultar el nombre.
+- `showTickLabels`: muestra los valores de las divisiones principales; por defecto, `true`. Se pueden ocultar con `false`.
+- `labelColor`, `labelFontSize`: color y tamaño de los nombres y valores de los ejes.
 - `majorStep`, `minorStep`: separación general de líneas mayores y menores.
 - `xMajorStep`, `yMajorStep`, `xMinorStep`, `yMinorStep`: pasos independientes por eje.
 - `majorGridColor`, `majorGridWidth`: color y ancho de líneas mayores.
@@ -382,6 +409,7 @@ Propiedades principales:
 - `axisColor`, `axisWidth`: color y ancho de los ejes centrales.
 - `gridColor`: atajo para definir el color de la cuadrícula mayor.
 
+Los valores se espacian según los pasos principales y se omiten algunos automáticamente si quedan demasiado juntos. La etiqueta numérica en el punto donde se cruzan los ejes se oculta.
 El sistema expone `axes.toCanvas(x, y)` para convertir coordenadas matemáticas a píxeles.
 
 ### `draw.functionGraph(fn, props)`
@@ -428,7 +456,7 @@ background.animate({
 });
 ```
 
-`draw.background()` usa un lienzo de `900 × 560` y acepta `fill`, `opacity` y `.animate()`.
+`draw.background()` cubre las dimensiones actuales de `draw.canvas` y acepta `fill`, `opacity` y `.animate()`.
 
 Todas las figuras tienen estos métodos:
 
@@ -499,3 +527,4 @@ draw.wait(3000);
 ```
 
 Los updaters se ejecutan durante la reproducción y también al mover el timeline.
+Durante la exportación se evalúan en tiempos de escena exactos (`índice / FPS`), desde el inicio. Para que cada frame sea reproducible, calcula los valores a partir de `time` y evita depender de relojes o contadores externos.
