@@ -7,10 +7,14 @@ const timelinePlay = document.querySelector('#timelinePlay');
 const timelineSlider = document.querySelector('#timelineSlider');
 const timelineTime = document.querySelector('#timelineTime');
 const status = document.querySelector('#sceneStatus');
-const durationLabel = document.querySelector('#durationLabel');
 const editorView = document.querySelector('#editorView');
 const docsView = document.querySelector('#docsView');
 const docsTab = document.querySelector('#docsTab');
+const examplesView = document.querySelector('#examplesView');
+const examplesTab = document.querySelector('#examplesTab');
+const examplesBackToEditor = document.querySelector('#examplesBackToEditor');
+const loadIntroExample = document.querySelector('#loadIntroExample');
+const introExampleCode = document.querySelector('#introExampleCode code');
 const homeButton = document.querySelector('#homeButton');
 const backToEditor = document.querySelector('#backToEditor');
 const syntaxStatus = document.querySelector('#syntaxStatus');
@@ -36,13 +40,14 @@ const viewMenu = document.querySelector('#viewMenu');
 const toggleScenes = document.querySelector('#toggleScenes');
 const toggleCode = document.querySelector('#toggleCode');
 const toggleWrap = document.querySelector('#toggleWrap');
-const stageFrame = document.querySelector('.stage-frame');
+const stageViewport = document.querySelector('#stageViewport');
+const stageScrollContent = document.querySelector('#stageScrollContent');
 const stageCanvas = document.querySelector('#stageCanvas');
-const coordinateIndicator = document.querySelector('#coordinateIndicator');
+const coordinateLabel = document.querySelector('#coordinateLabel');
 const canvasWidthInput = document.querySelector('#canvasWidth');
 const canvasHeightInput = document.querySelector('#canvasHeight');
+const previewScaleSelect = document.querySelector('#previewScale');
 const flipCanvasButton = document.querySelector('#flipCanvasButton');
-const canvasSizeLabel = document.querySelector('#canvasSizeLabel');
 const exportButton = document.querySelector('#exportButton');
 const exportDialog = document.querySelector('#exportDialog');
 const exportForm = document.querySelector('#exportForm');
@@ -153,7 +158,7 @@ function escapeHtml(value) {
 }
 
 function highlightCode(value) {
-  const tokenPattern = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:const|let|var|new|return|true|false|null|undefined)\b|\b(?:draw|circle|dot|rect|line|polygon|arc|arrow|path|trace|axes|functionGraph|FunctionGraph|background|text|tex|group|animate|Create|FillIn|CreateFillIn|Bezier|moveTo|shift|scaleTo|rotate|setColor|addUpdater)\b|\b\d+(?:\.\d+)?\b|\b(?:x|y|x1|y1|x2|y2|radius|width|height|fill|border|borderWidth|borderStyle|gridColor|majorGridColor|minorGridColor|axisColor|axisWidth|majorStep|minorStep|xMajorStep|yMajorStep|xMinorStep|yMinorStep|opacity|scale|rotation|duration|delay|easing|fontSize|anchor|points|startAngle|endAngle|xRange|yRange|samples|d|source|reveal|fillOpacity)\b/g;
+  const tokenPattern = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:const|let|var|new|return|true|false|null|undefined)\b|\b(?:draw|circle|dot|rect|line|polygon|polyline|arc|arrow|path|trace|axes|functionGraph|FunctionGraph|background|text|tex|group|animate|Create|AddAt|DrawLine|FillIn|CreateFillIn|WriteTex|Bezier|moveTo|shift|scaleTo|rotate|setColor|addUpdater)\b|\b\d+(?:\.\d+)?\b|\b(?:x|y|x1|y1|x2|y2|radius|borderRadius|width|height|fill|border|borderWidth|borderStyle|gridColor|majorGridColor|minorGridColor|axisColor|axisWidth|majorStep|minorStep|xMajorStep|yMajorStep|xMinorStep|yMinorStep|opacity|scale|rotation|duration|delay|easing|fontSize|anchor|points|startAngle|endAngle|xRange|yRange|samples|d|source|reveal|fillOpacity)\b/g;
   const highlightLine = line => escapeHtml(line).replace(tokenPattern, token => {
     if (token.startsWith('//') || token.startsWith('/*')) return `<span class="comment">${token}</span>`;
     if (token.startsWith('"') || token.startsWith("'")) {
@@ -162,7 +167,7 @@ function highlightCode(value) {
     }
     if (/^\d/.test(token)) return `<span class="number">${token}</span>`;
     if (/^(const|let|var|new|return|true|false|null|undefined)$/.test(token)) return `<span class="keyword">${token}</span>`;
-    if (/^(draw|circle|dot|rect|line|polygon|arc|arrow|path|trace|axes|functionGraph|FunctionGraph|background|text|tex|group|animate|Create|FillIn|CreateFillIn|Bezier|moveTo|shift|scaleTo|rotate|setColor|addUpdater)$/.test(token)) return `<span class="function">${token}</span>`;
+    if (/^(draw|circle|dot|rect|line|polygon|polyline|arc|arrow|path|trace|axes|functionGraph|FunctionGraph|background|text|tex|group|animate|Create|AddAt|DrawLine|FillIn|CreateFillIn|WriteTex|Bezier|moveTo|shift|scaleTo|rotate|setColor|addUpdater)$/.test(token)) return `<span class="function">${token}</span>`;
     return `<span class="property">${token}</span>`;
   });
   return value.split('\n').map((line, index) => `<span class="${index + 1 === syntaxErrorLine ? 'syntax-error-line' : ''}">${highlightLine(line) || ' '}</span>`).join('\n');
@@ -188,9 +193,10 @@ const codeHints = {
   canvas: ['draw.canvas', 'Dimensiones actuales del canvas en píxeles.', 'width, height'],
   circle: ['draw.circle(props)', 'Crea un círculo centrado en x, y.', 'x, y, radius, fill, border, borderWidth, borderStyle'],
   dot: ['draw.dot(props)', 'Crea un punto pequeño.', 'x, y, radius, fill, border, opacity'],
-  rect: ['draw.rect(props)', 'Crea un rectángulo centrado; puede tener esquinas redondeadas.', 'x, y, width, height, radius, fill, border, borderWidth, borderStyle'],
+  rect: ['draw.rect(props)', 'Crea un rectángulo centrado. borderRadius controla las esquinas redondeadas (0 por defecto); radius sigue disponible como alias.', 'x, y, width, height, borderRadius, fill, border, borderWidth, borderStyle'],
   line: ['draw.line(props)', 'Crea una línea entre dos puntos del lienzo.', 'x1, y1, x2, y2, border, borderWidth, borderStyle'],
   polygon: ['draw.polygon(props)', 'Crea un polígono a partir de puntos [x, y].', 'points, fill, border, borderWidth, borderStyle'],
+  polyline: ['draw.polyline(props)', 'Crea una línea abierta que conecta los puntos [x, y] en orden, sin cerrar el último con el primero.', 'points, border, borderWidth, borderStyle'],
   arc: ['draw.arc(props)', 'Crea un arco circular.', 'x, y, radius, startAngle, endAngle, border'],
   arrow: ['draw.arrow(props)', 'Crea una flecha entre dos puntos.', 'x1, y1, x2, y2, border, borderWidth'],
   path: ['draw.path(props)', 'Dibuja una trayectoria SVG personalizada.', 'd, fill, border, borderWidth, borderStyle'],
@@ -206,9 +212,16 @@ const codeHints = {
   animate: ['shape.animate(props)', 'Anima cambios de propiedades en secuencia.', 'duration, delay, easing y propiedades de la figura'],
   play: ['draw.play(effects, options)', 'Ejecuta efectos en paralelo y avanza la línea de tiempo.', 'duration, delay, easing'],
   Create: ['Create(shape)', 'Dibuja progresivamente el borde de una figura.', 'shape'],
+  DrawLine: ['DrawLine(line)', 'Dibuja una línea o polilínea desde su primer punto hasta el último a velocidad constante por defecto. Úsalo con draw.play y duration.', 'line, polyline, duration, easing'],
   FillIn: ['FillIn(shape)', 'Revela progresivamente el relleno de una figura.', 'shape'],
   CreateFillIn: ['CreateFillIn(shape)', 'Dibuja el borde y revela el relleno simultáneamente.', 'shape'],
+  AddAt: ['AddAt(shape, time)', 'Hace visible una figura a partir del tiempo indicado, en milisegundos.', 'shape, time'],
+  WriteTex: ['WriteTex(formula)', 'Revela progresivamente una fórmula LaTeX de izquierda a derecha.', 'tex, duration, delay, easing'],
   Bezier: ['Bezier(x1, y1, x2, y2)', 'Crea una curva cúbica con la misma forma que CSS.', 'x1 y x2 entre 0 y 1; se usa en easing'],
+  moveTo: ['shape.moveTo(x, y)', 'Mueve la figura inmediatamente a la posición indicada. En líneas y polilíneas, coloca allí el primer punto.', 'x, y'],
+  shift: ['shape.shift(dx, dy)', 'Desplaza la figura inmediatamente desde su posición actual.', 'dx, dy'],
+  scaleTo: ['shape.scaleTo(scale)', 'Cambia la escala de la figura inmediatamente.', '1 conserva el tamaño; 2 lo duplica; 0.5 lo reduce a la mitad'],
+  rotate: ['shape.rotate(angle)', 'Gira la figura inmediatamente alrededor de su centro.', 'Ángulo en grados'],
   fill: ['fill', 'Color interior de la figura. Usa none para dejarla hueca.', 'Por defecto: none'],
   border: ['border', 'Color del borde de la figura.', 'Por defecto: none'],
   borderWidth: ['borderWidth', 'Ancho del borde en píxeles.', 'Por defecto: 0'],
@@ -279,10 +292,16 @@ function isValidCanvasDimensions(width, height) {
 
 function resizeStagePreview() {
   const { width, height } = getCanvasDimensions();
-  const scale = Math.min(stageFrame.clientWidth / width, stageFrame.clientHeight / height);
+  const selectedScale = previewScaleSelect?.value || 'fit';
+  const scale = selectedScale === 'fit'
+    ? Math.min(stageViewport.clientWidth / width, stageViewport.clientHeight / height)
+    : Number(selectedScale);
   if (!Number.isFinite(scale) || scale <= 0) return;
   stageCanvas.style.width = `${width * scale}px`;
   stageCanvas.style.height = `${height * scale}px`;
+  stageScrollContent.style.width = `${Math.max(stageViewport.clientWidth, width * scale)}px`;
+  stageScrollContent.style.height = `${Math.max(stageViewport.clientHeight, height * scale)}px`;
+  if (selectedScale === 'fit') { stageViewport.scrollLeft = 0; stageViewport.scrollTop = 0; }
 }
 
 function setCanvasDimensions(width, height, { renderScene = true } = {}) {
@@ -290,9 +309,8 @@ function setCanvasDimensions(width, height, { renderScene = true } = {}) {
   canvasWidthInput.value = String(width);
   canvasHeightInput.value = String(height);
   stage.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  canvasSizeLabel.textContent = `${width} × ${height}`;
   resizeStagePreview();
-  hideCoordinateIndicator();
+  resetCoordinateLabel();
   if (exportResolution.value === 'custom') syncCustomExportDimensions();
   updateExportOutputSize();
   if (renderScene) {
@@ -375,6 +393,7 @@ function makeDraw(scene) {
     line: (props = {}) => scene.add('line', shapeProps('line', { x1: 0, y1: 0, x2: 100, y2: 100, ...base }, props)),
     arrow: (props = {}) => scene.add('arrow', shapeProps('arrow', { x1: 0, y1: 0, x2: 100, y2: 100, ...base, border: '#182321', borderWidth: 3 }, props)),
     polygon: (props = {}) => scene.add('polygon', shapeProps('polygon', { points: [], ...base }, props)),
+    polyline: (props = {}) => scene.add('polyline', shapeProps('polyline', { points: [], ...base }, props)),
     arc: (props = {}) => scene.add('arc', shapeProps('arc', { x: 0, y: 0, radius: 50, startAngle: 0, endAngle: 90, ...base, border: '#182321', borderWidth: 3 }, props)),
     path: (props = {}) => scene.add('path', { d: '', ...base, ...props }),
     Path: (props = {}) => scene.add('path', { d: '', ...base, ...props }),
@@ -395,12 +414,35 @@ function Create(shape) {
   return { type: 'create', shape };
 }
 
+function AddAt(shape, time) {
+  if (!shape?.scene || !shape.initialProps) throw new Error('AddAt requiere una figura creada con draw.');
+  const at = Number(time);
+  if (!Number.isFinite(at) || at < 0) throw new Error('El tiempo de AddAt debe ser un número no negativo en milisegundos.');
+  shape.visibilityAt = at;
+  shape.initialProps = { ...shape.initialProps, visible: false };
+  shape.currentProps = { ...shape.currentProps, visible: at === 0 };
+  shape.props = { ...shape.props, visible: true };
+  shape.scene.duration = Math.max(shape.scene.duration, at);
+  shape.render(shape.currentProps);
+  return shape;
+}
+
+function DrawLine(shape) {
+  if (shape?.type !== 'line' && shape?.type !== 'polyline') throw new Error('DrawLine requiere una línea creada con draw.line() o draw.polyline().');
+  return { type: 'drawLine', shape };
+}
+
 function FillIn(shape) {
   return { type: 'fillIn', shape };
 }
 
 function CreateFillIn(shape) {
   return { type: 'createFillIn', shape };
+}
+
+function WriteTex(shape) {
+  if (shape?.type !== 'tex') throw new Error('WriteTex requiere una expresión creada con draw.tex().');
+  return { type: 'writeTex', shape };
 }
 
 function prepareEffectShape(shape, initialChanges) {
@@ -416,7 +458,7 @@ function scheduleEffect(scene, effect, start, duration, easing) {
   const shape = effect.shape;
   if (!shape?.scene || shape.scene !== scene) throw new Error('El efecto debe recibir una figura de la escena actual.');
   const base = { ...shape.props };
-  if (effect.type === 'create') {
+  if (effect.type === 'create' || effect.type === 'drawLine') {
     const from = prepareEffectShape(shape, { reveal: 0, fillOpacity: 0 });
     const to = { ...from, reveal: 1 };
     shape.props = { ...to };
@@ -431,6 +473,12 @@ function scheduleEffect(scene, effect, start, duration, easing) {
   if (effect.type === 'createFillIn') {
     const from = prepareEffectShape(shape, { reveal: 0, fillReveal: 0, fillOpacity: 1 });
     const to = { ...from, reveal: 1, fillReveal: 1 };
+    shape.props = { ...to };
+    return scene.addAnimation(shape, from, to, start, duration, easing);
+  }
+  if (effect.type === 'writeTex') {
+    const from = prepareEffectShape(shape, { writeProgress: 0 });
+    const to = { ...from, writeProgress: 1 };
     shape.props = { ...to };
     return scene.addAnimation(shape, from, to, start, duration, easing);
   }
@@ -449,7 +497,7 @@ function scheduleSimultaneousEffects(scene, effects, start, duration, easing) {
   let end = start;
   byShape.forEach((group, shape) => {
     const types = new Set(group.map(effect => effect.type));
-    if (types.has('createFillIn') || types.size < 2) {
+    if (types.has('createFillIn') || types.has('writeTex') || types.size < 2) {
       group.forEach(effect => { end = Math.max(end, scheduleEffect(scene, effect, start, duration, easing)); });
       return;
     }
@@ -479,7 +527,8 @@ function playEffects(scene, effects, options = {}) {
     easeOut: Bezier(0, 0, .58, 1),
     easeInOut: Bezier(.42, 0, .58, 1)
   };
-  const easing = typeof options.easing === 'function' ? options.easing : easingNames[options.easing] || easingNames.easeOut;
+  const defaultEasing = list.some(effect => effect?.type === 'drawLine') ? easingNames.linear : easingNames.easeOut;
+  const easing = typeof options.easing === 'function' ? options.easing : easingNames[options.easing] || defaultEasing;
   const start = scene.timelineCursor + delay;
   const end = scheduleSimultaneousEffects(scene, list, start, duration, easing);
   scene.timelineCursor = Math.max(scene.timelineCursor, end);
@@ -488,7 +537,7 @@ function playEffects(scene, effects, options = {}) {
 
 function validateSyntax() {
   try {
-    new Function('draw', 'Bezier', 'Create', 'FillIn', 'CreateFillIn', normalizeCode(editor.value));
+    new Function('draw', 'Bezier', 'Create', 'AddAt', 'DrawLine', 'FillIn', 'CreateFillIn', 'WriteTex', normalizeCode(editor.value));
     syntaxErrorLine = null;
     syntaxStatus.textContent = 'Sin errores';
     syntaxStatus.classList.remove('has-error');
@@ -511,14 +560,12 @@ function runScene() {
   scene.reset();
   try {
     if (!validateSyntax()) { updateLineNumbers(); return null; }
-    new Function('draw', 'Bezier', 'Create', 'FillIn', 'CreateFillIn', normalizeCode(editor.value))(draw, Bezier, Create, FillIn, CreateFillIn);
+    new Function('draw', 'Bezier', 'Create', 'AddAt', 'DrawLine', 'FillIn', 'CreateFillIn', 'WriteTex', normalizeCode(editor.value))(draw, Bezier, Create, AddAt, DrawLine, FillIn, CreateFillIn, WriteTex);
     updateTimeline(0, 0, scene.duration);
-    durationLabel.textContent = scene.duration ? `duración ${Math.ceil(scene.duration / 100) / 10}s` : 'sin animaciones';
     status.textContent = scene.duration ? 'Escena lista' : 'Añade una animación';
     return scene;
   } catch (error) {
     status.textContent = `Error: ${error.message}`;
-    durationLabel.textContent = 'revisa el código';
     return null;
   }
 }
@@ -543,7 +590,6 @@ function setPlaybackUI(isPlaying) {
 function finishPlayback(scene) {
   setPlaybackUI(false);
   status.textContent = 'Lista para reproducir';
-  durationLabel.textContent = scene.duration ? `duración ${Math.ceil(scene.duration / 100) / 10}s` : 'sin animaciones';
 }
 
 function play() {
@@ -566,9 +612,8 @@ editor.addEventListener('input', () => {
 editor.addEventListener('mousemove', updateCodeTooltip);
 editor.addEventListener('mouseleave', hideCodeTooltip);
 
-function updateCoordinateIndicator(event) {
-  if (!stageFrame || !coordinateIndicator || !stage) return;
-  const canvasRect = stageCanvas.getBoundingClientRect();
+function updateCoordinateLabel(event) {
+  if (!coordinateLabel || !stage) return;
   const stageRect = stage.getBoundingClientRect();
   const { width, height } = getCanvasDimensions();
   const matrix = stage.getScreenCTM?.();
@@ -581,19 +626,20 @@ function updateCoordinateIndicator(event) {
   }
   x = Math.max(0, Math.min(width, Math.round(x)));
   y = Math.max(0, Math.min(height, Math.round(y)));
-  coordinateIndicator.textContent = `x: ${x} · y: ${y}`;
-  coordinateIndicator.style.left = `${event.clientX - canvasRect.left}px`;
-  coordinateIndicator.style.top = `${event.clientY - canvasRect.top}px`;
-  coordinateIndicator.classList.add('is-visible');
+  coordinateLabel.textContent = `x: ${x} · y: ${y}`;
 }
 
-function hideCoordinateIndicator() {
-  coordinateIndicator?.classList.remove('is-visible');
+function resetCoordinateLabel() {
+  if (coordinateLabel) coordinateLabel.textContent = 'x: — · y: —';
 }
 
-stage?.addEventListener('pointermove', updateCoordinateIndicator);
-stage?.addEventListener('pointerleave', hideCoordinateIndicator);
-stage?.addEventListener('pointercancel', hideCoordinateIndicator);
+stage?.addEventListener('pointermove', updateCoordinateLabel);
+previewScaleSelect?.addEventListener('change', () => {
+  resizeStagePreview();
+  if (previewScaleSelect.value === 'fit') { stageViewport.scrollLeft = 0; stageViewport.scrollTop = 0; }
+});
+stage?.addEventListener('pointerleave', resetCoordinateLabel);
+stage?.addEventListener('pointercancel', resetCoordinateLabel);
 editor.addEventListener('scroll', hideCodeTooltip);
 sceneNameEditor.addEventListener('input', () => {
   const scene = currentScene();
@@ -647,18 +693,39 @@ editor.addEventListener('keydown', event => {
 function showEditor() {
   editorView.classList.remove('is-hidden');
   docsView.classList.add('is-hidden');
+  examplesView.classList.add('is-hidden');
   docsView.setAttribute('aria-hidden', 'true');
+  examplesView.setAttribute('aria-hidden', 'true');
   docsTab.setAttribute('aria-selected', 'false');
+  examplesTab.setAttribute('aria-selected', 'false');
   docsTab.classList.remove('is-active');
+  examplesTab.classList.remove('is-active');
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function showDocs() {
   editorView.classList.add('is-hidden');
+  examplesView.classList.add('is-hidden');
   docsView.classList.remove('is-hidden');
   docsView.setAttribute('aria-hidden', 'false');
+  examplesView.setAttribute('aria-hidden', 'true');
   docsTab.setAttribute('aria-selected', 'true');
+  examplesTab.setAttribute('aria-selected', 'false');
   docsTab.classList.add('is-active');
+  examplesTab.classList.remove('is-active');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function showExamples() {
+  editorView.classList.add('is-hidden');
+  docsView.classList.add('is-hidden');
+  examplesView.classList.remove('is-hidden');
+  docsView.setAttribute('aria-hidden', 'true');
+  examplesView.setAttribute('aria-hidden', 'false');
+  docsTab.setAttribute('aria-selected', 'false');
+  examplesTab.setAttribute('aria-selected', 'true');
+  docsTab.classList.remove('is-active');
+  examplesTab.classList.add('is-active');
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -921,6 +988,7 @@ async function svgToImage(svgElement, width, height) {
 
 function drawExportShape(context, shape, pixelScale, scene) {
   const props = shape.currentProps || shape.props;
+  if (props.visible === false) return;
   const scale = Number(props.scale) || 1;
   let centerX = Number(props.x);
   let centerY = Number(props.y);
@@ -931,7 +999,7 @@ function drawExportShape(context, shape, pixelScale, scene) {
   if (!Number.isFinite(centerY) && Number.isFinite(Number(props.y1)) && Number.isFinite(Number(props.y2))) {
     centerY = (Number(props.y1) + Number(props.y2)) / 2;
   }
-  if (shape.type === 'polygon' && props.points?.length) {
+  if ((shape.type === 'polygon' || shape.type === 'polyline') && props.points?.length) {
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
@@ -967,7 +1035,6 @@ function drawExportShape(context, shape, pixelScale, scene) {
   if (reveal < 1 && border) {
     if (shape.type === 'circle' || shape.type === 'dot') revealLength = 2 * Math.PI * Math.max(0, Number(props.radius) || 0);
     else if (shape.type === 'line' || shape.type === 'arrow') revealLength = Math.hypot((Number(props.x2) || 0) - (Number(props.x1) || 0), (Number(props.y2) || 0) - (Number(props.y1) || 0));
-    else if (shape.type === 'rect') revealLength = 2 * (Math.abs(Number(props.width) || 0) + Math.abs(Number(props.height) || 0));
   }
   if (revealLength > 0) {
     context.setLineDash([revealLength * reveal, revealLength]);
@@ -1005,10 +1072,28 @@ function drawExportShape(context, shape, pixelScale, scene) {
     const y = (Number(props.y) || 0) - (Number(props.height) || 0) / 2;
     const width = Number(props.width) || 0;
     const height = Number(props.height) || 0;
-    const radius = Math.max(0, Math.min(Number(props.radius) || 0, width / 2, height / 2));
+    const radius = Math.max(0, Math.min(Number(props.borderRadius ?? props.radius) || 0, width / 2, height / 2));
     if (radius && typeof path.roundRect === 'function') path.roundRect(x, y, width, height, radius);
     else path.rect(x, y, width, height);
-    paint(path);
+    if (reveal < 1 && border) {
+      if (fill) {
+        context.globalAlpha = Math.max(0, Math.min(1, Number(props.opacity ?? 1) * Number(props.fillOpacity ?? 1)));
+        context.fillStyle = props.fill;
+        context.fill(path);
+      }
+      const totalLength = shape.node.getTotalLength();
+      const revealedLength = totalLength * reveal;
+      const samples = Math.max(2, Math.ceil(revealedLength / 8));
+      context.beginPath();
+      for (let index = 0; index <= samples && revealedLength > 0; index += 1) {
+        const point = shape.node.getPointAtLength(revealedLength * index / samples);
+        if (index === 0) context.moveTo(point.x, point.y);
+        else context.lineTo(point.x, point.y);
+      }
+      context.globalAlpha = Math.max(0, Math.min(1, Number(props.opacity ?? 1) * Number(props.borderOpacity ?? 1)));
+      context.strokeStyle = props.border;
+      context.stroke();
+    } else paint(path);
   } else if (shape.type === 'line' || shape.type === 'arrow') {
     const x1 = Number(props.x1) || 0;
     const y1 = Number(props.y1) || 0;
@@ -1029,6 +1114,26 @@ function drawExportShape(context, shape, pixelScale, scene) {
       context.fillStyle = '#182321';
       context.fill(head);
     }
+  } else if (shape.type === 'polyline') {
+    const path = new Path2D();
+    (props.points || []).forEach(([x, y], index) => {
+      if (index === 0) path.moveTo(x, y);
+      else path.lineTo(x, y);
+    });
+    if (reveal < 1 && border) {
+      const totalLength = shape.node.getTotalLength();
+      const revealedLength = totalLength * reveal;
+      const samples = Math.max(2, Math.ceil(revealedLength / 8));
+      context.beginPath();
+      for (let index = 0; index <= samples && revealedLength > 0; index += 1) {
+        const point = shape.node.getPointAtLength(revealedLength * index / samples);
+        if (index === 0) context.moveTo(point.x, point.y);
+        else context.lineTo(point.x, point.y);
+      }
+      context.globalAlpha = Math.max(0, Math.min(1, Number(props.opacity ?? 1) * Number(props.borderOpacity ?? 1)));
+      context.strokeStyle = props.border;
+      context.stroke();
+    } else paint(path);
   } else if (shape.type === 'polygon') {
     const path = new Path2D();
     (props.points || []).forEach(([x, y], index) => {
@@ -1036,7 +1141,26 @@ function drawExportShape(context, shape, pixelScale, scene) {
       else path.lineTo(x, y);
     });
     path.closePath();
-    paint(path);
+    if (reveal < 1 && border) {
+      // Keep the fill unchanged; reveal only the actual polygon perimeter.
+      if (fill) {
+        context.globalAlpha = Math.max(0, Math.min(1, Number(props.opacity ?? 1) * Number(props.fillOpacity ?? 1)));
+        context.fillStyle = props.fill;
+        context.fill(path);
+      }
+      const totalLength = shape.node.getTotalLength();
+      const revealedLength = totalLength * reveal;
+      const samples = Math.max(2, Math.ceil(revealedLength / 8));
+      context.beginPath();
+      for (let index = 0; index <= samples && revealedLength > 0; index += 1) {
+        const point = shape.node.getPointAtLength(revealedLength * index / samples);
+        if (index === 0) context.moveTo(point.x, point.y);
+        else context.lineTo(point.x, point.y);
+      }
+      context.globalAlpha = Math.max(0, Math.min(1, Number(props.opacity ?? 1) * Number(props.borderOpacity ?? 1)));
+      context.strokeStyle = props.border;
+      context.stroke();
+    } else paint(path);
   } else if (shape.type === 'axes') {
     const xRange = props.xRange || [-5, 5];
     const yRange = props.yRange || [-3, 3];
@@ -1313,7 +1437,7 @@ async function exportScene() {
   const { width, height } = getExportDimensions();
   const startTime = startSeconds * 1000;
   const rangeDuration = (endSeconds - startSeconds) * 1000;
-  const canvasShapeTypes = new Set(['background', 'circle', 'dot', 'rect', 'line', 'arrow', 'polygon', 'arc', 'path', 'trace', 'functionGraph', 'axes', 'text']);
+  const canvasShapeTypes = new Set(['background', 'circle', 'dot', 'rect', 'line', 'arrow', 'polygon', 'polyline', 'arc', 'path', 'trace', 'functionGraph', 'axes', 'text']);
   const canRenderCanvas = typeof Path2D === 'function'
     && activeScene.shapes.every(shape => canvasShapeTypes.has(shape.type));
   const wasRunning = activeScene.running;
@@ -1550,11 +1674,20 @@ timelineSlider.addEventListener('input', () => {
   status.textContent = activeScene.running ? 'La escena está en movimiento' : 'Pausada';
 });
 docsTab.addEventListener('click', showDocs);
+examplesTab.addEventListener('click', showExamples);
+examplesBackToEditor.addEventListener('click', showEditor);
+loadIntroExample.addEventListener('click', () => {
+  editor.value = introExampleCode.textContent;
+  editor.dispatchEvent(new Event('input', { bubbles: true }));
+  showEditor();
+  activeScene = runScene();
+  if (activeScene) activeScene.seek(0);
+});
 backToEditor.addEventListener('click', showEditor);
 homeButton.addEventListener('click', showEditor);
 setCanvasDimensions(Number(canvasWidthInput.value), Number(canvasHeightInput.value), { renderScene: false });
 const stageResizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(resizeStagePreview) : null;
-if (stageResizeObserver) stageResizeObserver.observe(stageFrame);
+if (stageResizeObserver) stageResizeObserver.observe(stageViewport);
 const editorResizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(syncEditorLayers) : null;
 if (editorResizeObserver) editorResizeObserver.observe(editor);
 else window.addEventListener('resize', syncEditorLayers);

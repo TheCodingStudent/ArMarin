@@ -149,29 +149,49 @@ circle.animate({
 - `easing`: curva de velocidad.
 - Cualquier propiedad visual de la figura: `x`, `y`, `fill`, `border`, `borderWidth`, `opacity`, `scale`, `rotation`, etc.
 
-## Efectos tipo Manim
+## Animaciones
 
-Para animaciones habituales de entrada, ArMarin incluye `Create`, `FillIn` y `CreateFillIn`.
-Se usan con `draw.play()` y no requieren duplicar figuras.
+Los efectos se ejecutan con `draw.play()`. `duration` indica cuánto tarda el efecto completo, en milisegundos; también puedes especificar `delay` y `easing`.
+
+### `DrawLine(line)`
+
+Traza una línea o polilínea desde el primer punto hasta el último. Con `linear` (la curva predeterminada), la fracción trazada corresponde a la fracción de tiempo transcurrido.
 
 ```js
-const circle = draw.circle({
-  x: 450,
-  y: 300,
-  radius: 120,
+const line = draw.line({
+  x1: 180, y1: 540,
+  x2: 1740, y2: 540,
   border: #4D9BC3,
-  borderWidth: 6,
-  fill: #A8E4C7
+  borderWidth: 6
 });
-
-draw.play(Create(circle), { duration: 1200 });
-draw.play(FillIn(circle), { duration: 700 });
+draw.play(DrawLine(line), { duration: 2000 });
 ```
 
-- `Create(shape)`: dibuja progresivamente el borde.
-- `FillIn(shape)`: hace crecer el relleno desde el centro hacia el borde, sin hacer un fade de opacidad.
-- `CreateFillIn(shape)`: dibuja el borde y revela el relleno simultáneamente.
-- `draw.play([effect1, effect2])`: ejecuta varios efectos simultáneamente.
+### `Create(shape)`
+
+Dibuja progresivamente el contorno de una figura cerrada, siguiendo su perímetro.
+
+```js
+draw.play(Create(circle), { duration: 1800 });
+```
+
+### `FillIn(shape)`
+
+Revela el relleno de una figura cerrada desde el centro hacia el borde; no es un fundido de opacidad.
+
+```js
+draw.play(FillIn(circle), { duration: 1800 });
+```
+
+### `CreateFillIn(shape)`
+
+Traza el contorno y revela el relleno simultáneamente, completando ambos en la duración indicada.
+
+```js
+draw.play(CreateFillIn(circle), { duration: 1800 });
+```
+
+Para ejecutar varios efectos simultáneamente, pásalos en un arreglo:
 
 ```js
 draw.play([Create(circle), FillIn(circle)], {
@@ -179,6 +199,16 @@ draw.play([Create(circle), FillIn(circle)], {
   easing: easeInOut
 });
 ```
+
+Para crear una figura desde el inicio del código pero hacerla aparecer más tarde, usa `AddAt`:
+
+```js
+const circle = draw.circle({ x: 450, y: 300, radius: 120 });
+AddAt(circle, 2000); // aparece a los 2 segundos
+draw.wait(4000);
+```
+
+El objeto se oculta desde el inicio de la escena y aparece en el tiempo absoluto indicado, en milisegundos.
 
 Las llamadas consecutivas a `draw.play()` avanzan la línea de tiempo. Los efectos
 comparten las opciones `duration`, `delay` y `easing`.
@@ -473,7 +503,30 @@ draw.tex(String.raw`\frac{1}{2}\pi`, {
 });
 ```
 
-## Métodos de las figuras
+Para revelar una expresión progresivamente de izquierda a derecha, usa `WriteTex` con `draw.play()`:
+
+```js
+const formula = draw.tex(String.raw`\zeta(s)=\sum_{n=1}^{\infty}\frac{1}{n^s}`, {
+  x: 450,
+  y: 100,
+  width: 520,
+  height: 100
+});
+
+draw.play(WriteTex(formula), { duration: 1800 });
+```
+
+`WriteTex(formula)` requiere una figura creada con `draw.tex()` y comparte las opciones `duration`, `delay` y `easing` de `draw.play()`. La revelación recorre la fórmula de izquierda a derecha; no traza individualmente el contorno de cada glifo.
+
+## Escena y visibilidad
+
+Las figuras se crean visibles por defecto. Usa `AddAt(shape, time)` para definir una figura desde el inicio del código y hacerla visible en un instante absoluto, expresado en milisegundos:
+
+```js
+const circle = draw.circle({ x: 450, y: 300, radius: 120 });
+AddAt(circle, 2000);
+draw.wait(4000);
+```
 
 ## Fondo de la escena
 
@@ -492,13 +545,15 @@ background.animate({
 
 `draw.background()` cubre las dimensiones actuales de `draw.canvas` y acepta `fill`, `opacity` y `.animate()`.
 
+## Métodos de las figuras
+
 Todas las figuras tienen estos métodos:
 
-- `moveTo(x, y)`: mueve la figura inmediatamente.
-- `shift(dx, dy)`: desplaza la figura.
-- `scaleTo(value)`: cambia su escala.
-- `rotate(angle)`: establece la rotación en grados.
-- `setColor(color)`: cambia el relleno.
+- `moveTo(x, y)`: coloca la figura inmediatamente en esas coordenadas; no la anima. En líneas y polilíneas, coloca allí el primer punto.
+- `shift(dx, dy)`: desplaza la figura inmediatamente.
+- `scaleTo(value)`: cambia su escala; `1` conserva el tamaño, `2` lo duplica y `0.5` lo reduce a la mitad.
+- `rotate(angle)`: establece la rotación inmediatamente, en grados.
+- `setColor(color)`: cambia el color visual (relleno o borde según la primitiva).
 - `transformTo(props)`: anima hacia las propiedades indicadas.
 - `become(other)`: adopta las propiedades de otra figura u objeto.
 - `replace(other)`: alias de `become`.

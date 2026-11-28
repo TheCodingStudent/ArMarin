@@ -34,10 +34,10 @@
       ['x', 'y', 'x1', 'y1', 'x2', 'y2', 'width', 'height', 'radius', 'rotation', 'scale', 'opacity', 'fill', 'border', 'borderWidth'].forEach(key => {
         Object.defineProperty(this, key, { configurable: true, enumerable: true, get: () => this.currentProps[key] });
       });
-      const tag = { background: 'rect', circle: 'circle', dot: 'circle', rect: 'rect', line: 'line', arrow: 'line', polygon: 'polygon', arc: 'path', path: 'path', trace: 'path', functionGraph: 'path', axes: 'g', text: 'text', tex: 'foreignObject' }[type] || 'g';
+      const tag = { background: 'rect', circle: 'circle', dot: 'circle', rect: 'rect', line: 'line', arrow: 'line', polygon: 'polygon', polyline: 'polyline', arc: 'path', path: 'path', trace: 'path', functionGraph: 'path', axes: 'g', text: 'text', tex: 'foreignObject' }[type] || 'g';
       this.node = svgElement(tag); this.node.setAttribute('vector-effect', 'non-scaling-stroke');
       this.fillNode = ['circle', 'dot', 'rect', 'polygon'].includes(type) ? svgElement(tag) : null;
-      this.revealNode = ['circle', 'dot'].includes(type) ? svgElement('path') : null;
+      this.revealNode = ['circle', 'dot', 'rect', 'polygon', 'polyline', 'line'].includes(type) ? svgElement('path') : null;
       if (this.fillNode) {
         this.fillNode.setAttribute('vector-effect', 'non-scaling-stroke');
         this.fillNode.setAttribute('pointer-events', 'none');
@@ -64,11 +64,11 @@
       this.scene.animations.push({ shape: this, from, to, start, end, easing: selectedEasing }); this.props = { ...this.props, ...to }; this.queueEnd = end; this.scene.duration = Math.max(this.scene.duration, end); return this;
     }
     setProps(next = {}) { Object.assign(this.props, next); Object.assign(this.currentProps, next); this.render(); return this; }
-    moveTo(x, y) { if (this.type === 'line' || this.type === 'arrow') return this.shift(x - this.props.x1, y - this.props.y1); if (this.type === 'polygon') { const first = this.props.points && this.props.points[0] || [0, 0]; return this.shift(x - first[0], y - first[1]); } return this.setProps({ x, y }); }
-    shift(dx = 0, dy = 0) { if (this.type === 'line' || this.type === 'arrow') return this.setProps({ x1: this.props.x1 + dx, y1: this.props.y1 + dy, x2: this.props.x2 + dx, y2: this.props.y2 + dy }); if (this.type === 'polygon') return this.setProps({ points: (this.props.points || []).map(([x, y]) => [x + dx, y + dy]) }); return this.setProps({ x: (this.props.x || 0) + dx, y: (this.props.y || 0) + dy }); }
+    moveTo(x, y) { if (this.type === 'line' || this.type === 'arrow') return this.shift(x - this.props.x1, y - this.props.y1); if (this.type === 'polygon' || this.type === 'polyline') { const first = this.props.points && this.props.points[0] || [0, 0]; return this.shift(x - first[0], y - first[1]); } return this.setProps({ x, y }); }
+    shift(dx = 0, dy = 0) { if (this.type === 'line' || this.type === 'arrow') return this.setProps({ x1: this.props.x1 + dx, y1: this.props.y1 + dy, x2: this.props.x2 + dx, y2: this.props.y2 + dy }); if (this.type === 'polygon' || this.type === 'polyline') return this.setProps({ points: (this.props.points || []).map(([x, y]) => [x + dx, y + dy]) }); return this.setProps({ x: (this.props.x || 0) + dx, y: (this.props.y || 0) + dy }); }
     scaleTo(scale) { return this.setProps({ scale }); }
     rotate(angle) { return this.setProps({ rotation: angle }); }
-    setColor(color) { return this.setProps({ [this.type === 'line' || this.type === 'arrow' || this.type === 'arc' || this.type === 'functionGraph' ? 'border' : 'fill']: color }); }
+    setColor(color) { return this.setProps({ [this.type === 'line' || this.type === 'polyline' || this.type === 'arrow' || this.type === 'arc' || this.type === 'functionGraph' ? 'border' : 'fill']: color }); }
     transformTo(target = {}) { return this.animate(target.props ? target.props : target); }
     become(target) { return this.setProps(target && target.props ? { ...target.props } : { ...target }); }
     replace(target) { return this.become(target); }
@@ -79,18 +79,23 @@
       const p = values;
       if (this.type === 'background') { this.attr('x', 0); this.attr('y', 0); this.attr('width', this.scene.width); this.attr('height', this.scene.height); }
       if (this.type === 'circle' || this.type === 'dot') { this.attr('cx', p.x); this.attr('cy', p.y); this.attr('r', p.radius); }
-      if (this.type === 'rect') { this.attr('x', p.x - p.width / 2); this.attr('y', p.y - p.height / 2); this.attr('width', p.width); this.attr('height', p.height); this.attr('rx', p.radius); this.attr('ry', p.radius); }
+      if (this.type === 'rect') { const cornerRadius = Math.max(0, Number(p.borderRadius ?? p.radius) || 0); this.attr('x', p.x - p.width / 2); this.attr('y', p.y - p.height / 2); this.attr('width', p.width); this.attr('height', p.height); this.attr('rx', cornerRadius); this.attr('ry', cornerRadius); }
       if (this.type === 'line' || this.type === 'arrow') { this.attr('x1', p.x1); this.attr('y1', p.y1); this.attr('x2', p.x2); this.attr('y2', p.y2); }
       if (this.type === 'polygon') this.attr('points', (p.points || []).map(point => point.join(',')).join(' '));
+      if (this.type === 'polyline') this.attr('points', (p.points || []).map(point => point.join(',')).join(' '));
       if (this.type === 'arc') { const start = polar(p.x, p.y, p.radius, p.startAngle); const end = polar(p.x, p.y, p.radius, p.endAngle); const large = Math.abs(p.endAngle - p.startAngle) > 180 ? 1 : 0; this.attr('d', `M ${start.x} ${start.y} A ${p.radius} ${p.radius} 0 ${large} 1 ${end.x} ${end.y}`); }
       if (this.type === 'functionGraph') this.renderFunctionGraph(p);
       if (this.type === 'path' || this.type === 'trace') this.attr('d', p.d || '');
       if (this.type === 'axes') this.renderAxes(p);
       if (this.type === 'text') { this.attr('x', p.x); this.attr('y', p.y); this.attr('font-size', p.fontSize); this.attr('text-anchor', p.anchor); this.node.textContent = p.text || ''; }
-      if (this.type === 'tex') { this.node.setAttribute('x', p.x - (p.width || 220) / 2); this.node.setAttribute('y', p.y - (p.height || 60) / 2); this.node.setAttribute('width', p.width || 220); this.node.setAttribute('height', p.height || 60); if (this.lastTex !== p.latex || (window.MathJax && !this.texTypeset)) { this.lastTex = p.latex; this.texTypeset = false; this.texNode.textContent = `\\(${p.latex || ''}\\)`; if (window.MathJax && window.MathJax.typesetPromise) window.MathJax.typesetPromise([this.texNode]).then(() => { this.texTypeset = true; }).catch(() => {}); } }
+      if (this.type === 'tex') { this.node.setAttribute('x', p.x - (p.width || 220) / 2); this.node.setAttribute('y', p.y - (p.height || 60) / 2); this.node.setAttribute('width', p.width || 220); this.node.setAttribute('height', p.height || 60); if (p.writeProgress === undefined || p.writeProgress === null) this.node.style.removeProperty('clip-path'); else this.node.style.clipPath = `inset(0 ${100 - clamp(Number(p.writeProgress), 0, 1) * 100}% 0 0)`; if (this.lastTex !== p.latex || (window.MathJax && !this.texTypeset)) { this.lastTex = p.latex; this.texTypeset = false; this.texNode.textContent = `\\(${p.latex || ''}\\)`; if (window.MathJax && window.MathJax.typesetPromise) window.MathJax.typesetPromise([this.texNode]).then(() => { this.texTypeset = true; }).catch(() => {}); } }
       if (this.type === 'arrow') this.attr('marker-end', `url(#${this.scene.arrowMarkerId})`);
       if (this.type !== 'axes' && this.type !== 'tex') this.paint(p);
       this.node.style.opacity = clamp(Number(p.opacity === undefined || p.opacity === null ? 1 : p.opacity), 0, 1); this.node.style.transform = `rotate(${p.rotation || 0}deg) scale(${p.scale || 1})`;
+      const visibility = p.visible === false ? 'hidden' : 'visible';
+      this.node.style.visibility = visibility;
+      if (this.fillNode) this.fillNode.style.visibility = visibility;
+      if (this.revealNode) this.revealNode.style.visibility = visibility;
     }
     renderFunctionGraph(p) {
       const axes = p.axes; const xRange = p.xRange || (axes && axes.props.xRange) || [-5, 5]; const yRange = p.yRange || (axes && axes.props.yRange) || [-3, 3]; const width = p.width || (axes && axes.props.width) || this.scene.width * .78; const height = p.height || (axes && axes.props.height) || this.scene.height * .72; const centerX = p.x !== undefined && p.x !== null ? p.x : axes && axes.props.x !== undefined ? axes.props.x : this.scene.width / 2; const centerY = p.y !== undefined && p.y !== null ? p.y : axes && axes.props.y !== undefined ? axes.props.y : this.scene.height / 2;
@@ -278,6 +283,8 @@
           } else if (this.type === 'rect') {
             clipShape.setAttribute('x', Number(p.x) - Number(p.width) * fillProgress / 2); clipShape.setAttribute('y', Number(p.y) - Number(p.height) * fillProgress / 2);
             clipShape.setAttribute('width', Number(p.width) * fillProgress); clipShape.setAttribute('height', Number(p.height) * fillProgress);
+            const cornerRadius = Math.max(0, Number(p.borderRadius ?? p.radius) || 0) * fillProgress;
+            clipShape.setAttribute('rx', cornerRadius); clipShape.setAttribute('ry', cornerRadius);
           } else {
             const points = p.points || []; const center = points.reduce((sum, point) => [sum[0] + point[0], sum[1] + point[1]], [0, 0]).map(value => points.length ? value / points.length : 0);
             clipShape.setAttribute('points', points.map(([x, y]) => `${center[0] + (x - center[0]) * fillProgress},${center[1] + (y - center[1]) * fillProgress}`).join(' '));
@@ -290,18 +297,33 @@
       const reveal = p.reveal === undefined || p.reveal === null ? 1 : clamp(Number(p.reveal), 0, 1);
       if (reveal < 1 && border !== 'none' && Number(borderWidth) > 0) {
         if (this.revealNode) {
-          const radius = Math.max(0, Number(p.radius) || 0);
-          const angle = reveal * Math.PI * 2;
-          const startX = Number(p.x) + radius * Math.sin(0);
-          const startY = Number(p.y) - radius;
-          const endX = Number(p.x) + radius * Math.sin(angle);
-          const endY = Number(p.y) - radius * Math.cos(angle);
-          const largeArc = reveal > 0.5 ? 1 : 0;
-          this.revealNode.setAttribute('d', reveal > 0 ? `M ${startX} ${startY} A ${radius} ${radius} 0 ${largeArc} 1 ${endX} ${endY}` : '');
+          let d = '';
+          if (this.type === 'circle' || this.type === 'dot') {
+            const radius = Math.max(0, Number(p.radius) || 0);
+            const angle = reveal * Math.PI * 2;
+            const startX = Number(p.x);
+            const startY = Number(p.y) - radius;
+            const endX = Number(p.x) + radius * Math.sin(angle);
+            const endY = Number(p.y) - radius * Math.cos(angle);
+            const largeArc = reveal > 0.5 ? 1 : 0;
+            if (reveal > 0) d = `M ${startX} ${startY} A ${radius} ${radius} 0 ${largeArc} 1 ${endX} ${endY}`;
+          } else {
+            const length = this.node.getTotalLength();
+            const revealedLength = length * reveal;
+            const samples = Math.max(2, Math.ceil(revealedLength / 8));
+            const points = [];
+            for (let index = 0; index <= samples && revealedLength > 0; index += 1) {
+              const point = this.node.getPointAtLength(revealedLength * index / samples);
+              points.push(`${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`);
+            }
+            d = points.join(' ');
+          }
+          this.revealNode.setAttribute('d', d);
           this.revealNode.setAttribute('stroke', border);
           this.revealNode.setAttribute('stroke-width', borderWidth);
           this.revealNode.setAttribute('stroke-opacity', clamp(Number(p.opacity ?? 1) * Number(borderOpacity), 0, 1));
           this.revealNode.setAttribute('stroke-linecap', p.borderStyle === 'dotted' ? 'round' : 'butt');
+          this.revealNode.setAttribute('stroke-linejoin', 'round');
           this.revealNode.setAttribute('stroke-dasharray', p.borderStyle === 'dashed' ? `${width * 4} ${width * 3}` : p.borderStyle === 'dotted' ? `1 ${Math.max(2, width * 3)}` : '');
           this.revealNode.setAttribute('transform', `translate(${p.x || 0} ${p.y || 0}) rotate(${p.rotation || 0}) scale(${p.scale || 1}) translate(${-Number(p.x || 0)} ${-Number(p.y || 0)})`);
           this.attr('stroke-opacity', 0);
@@ -315,10 +337,7 @@
         else if (this.type === 'line' || this.type === 'arrow') length = Math.hypot((Number(p.x2) || 0) - (Number(p.x1) || 0), (Number(p.y2) || 0) - (Number(p.y1) || 0));
         else if (this.node.getTotalLength) length = this.node.getTotalLength();
         if (length > 0) {
-          // Normaliza el perímetro para que el dash represente exactamente el
-          // progreso, independientemente de diferencias al medir la geometría.
-          this.attr('pathLength', 1);
-          this.attr('stroke-dasharray', `${reveal} 1`);
+          this.attr('stroke-dasharray', `${Math.max(0.001, length * reveal)} ${length}`);
           this.attr('stroke-dashoffset', 0);
           this.node.setAttribute('stroke-linecap', 'butt');
           return;
@@ -358,7 +377,7 @@
     addAnimation(shape, from, to, start, duration, selectedEasing) { const end = start + Math.max(1, Number(duration) || 1); this.animations.push({ shape, from: { ...from }, to: { ...to }, start, end, easing: selectedEasing }); this.duration = Math.max(this.duration, end); return end; }
     renderAt(elapsed) {
       const shapes = new Map(); this.shapes.forEach(shape => shapes.set(shape, [])); this.animations.forEach(anim => { if (!shapes.has(anim.shape)) shapes.set(anim.shape, []); shapes.get(anim.shape).push(anim); });
-      shapes.forEach((animations, shape) => { if (shape.type === 'trace') return; let values = { ...(shape.initialProps || shape.props) }; for (const anim of animations) { if (elapsed < anim.start) break; if (elapsed >= anim.end) { values = { ...anim.to }; continue; } const progress = clamp((elapsed - anim.start) / (anim.end - anim.start), 0, 1); const t = anim.easing(progress); values = { ...anim.from }; Object.keys(anim.to).forEach(key => { if (typeof anim.to[key] === 'number' && typeof anim.from[key] === 'number') values[key] = anim.from[key] + (anim.to[key] - anim.from[key]) * t; else if (key === 'fill' && (anim.from[key] === 'none' || anim.to[key] === 'none')) { values[key] = anim.from[key] === 'none' ? anim.to[key] : anim.from[key]; values.fillOpacity = anim.from[key] === 'none' ? t : 1 - t; } else if (key === 'border' && (anim.from[key] === 'none' || anim.to[key] === 'none')) { values[key] = anim.from[key] === 'none' ? anim.to[key] : anim.from[key]; values.borderOpacity = anim.from[key] === 'none' ? t : 1 - t; } else if (typeof anim.to[key] === 'string' && typeof anim.from[key] === 'string' && colorToRgb(anim.from[key]) && colorToRgb(anim.to[key])) values[key] = mixColor(anim.from[key], anim.to[key], t); else values[key] = progress < 1 ? anim.from[key] : anim.to[key]; }); break; } shape.currentProps = { ...values }; shape.updaters.forEach(updater => { const next = updater(shape, elapsed / 1000, values); if (next && typeof next === 'object') values = { ...values, ...next }; shape.currentProps = { ...values }; }); shape.render(values); });
+      shapes.forEach((animations, shape) => { if (shape.type === 'trace') return; let values = { ...(shape.initialProps || shape.props) }; for (const anim of animations) { if (elapsed < anim.start) break; if (elapsed >= anim.end) { values = { ...anim.to }; continue; } const progress = clamp((elapsed - anim.start) / (anim.end - anim.start), 0, 1); const t = anim.easing(progress); values = { ...anim.from }; Object.keys(anim.to).forEach(key => { if (typeof anim.to[key] === 'number' && typeof anim.from[key] === 'number') values[key] = anim.from[key] + (anim.to[key] - anim.from[key]) * t; else if (key === 'fill' && (anim.from[key] === 'none' || anim.to[key] === 'none')) { values[key] = anim.from[key] === 'none' ? anim.to[key] : anim.from[key]; values.fillOpacity = anim.from[key] === 'none' ? t : 1 - t; } else if (key === 'border' && (anim.from[key] === 'none' || anim.to[key] === 'none')) { values[key] = anim.from[key] === 'none' ? anim.to[key] : anim.from[key]; values.borderOpacity = anim.from[key] === 'none' ? t : 1 - t; } else if (typeof anim.to[key] === 'string' && typeof anim.from[key] === 'string' && colorToRgb(anim.from[key]) && colorToRgb(anim.to[key])) values[key] = mixColor(anim.from[key], anim.to[key], t); else values[key] = progress < 1 ? anim.from[key] : anim.to[key]; }); break; } shape.currentProps = { ...values }; shape.updaters.forEach(updater => { const next = updater(shape, elapsed / 1000, values); if (next && typeof next === 'object') values = { ...values, ...next }; shape.currentProps = { ...values }; }); if (shape.visibilityAt !== undefined) values.visible = elapsed >= shape.visibilityAt; shape.currentProps = { ...values }; shape.render(values); });
       shapes.forEach((animations, shape) => { if (shape.type === 'trace') shape.recordTrace(elapsed); });
       this.groups.forEach(group => group.updaters.forEach(updater => updater(group, elapsed / 1000)));
       this.currentTime = clamp(elapsed, 0, this.duration); if (this.onUpdate) this.onUpdate(this.duration ? this.currentTime / this.duration : 0, this.currentTime, this.duration);
