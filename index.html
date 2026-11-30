@@ -82,9 +82,9 @@
 
         <section class="stage-panel">
           <div class="stage-toolbar">
-            <div>
-              <span class="section-kicker">Vista previa</span>
-              <p><span id="sceneBreadcrumb" class="breadcrumb">escena</span><span class="crumb-separator">›</span><span id="sceneStatus">Lista para reproducir</span></p>
+            <div class="visually-hidden">
+              <span id="sceneBreadcrumb" aria-hidden="true">escena</span>
+              <span id="sceneStatus" role="status" aria-live="polite">Lista para reproducir</span>
             </div>
             <div class="stage-actions">
               <div class="export-size-controls">
@@ -107,6 +107,9 @@
               <div id="stageScrollContent" class="stage-scroll-content">
                 <div id="stageCanvas" class="stage-canvas">
                   <svg id="stage" viewBox="0 0 1920 1080" role="img" aria-label="Escenario de animación"></svg>
+                  <div id="subtitlePreview" class="subtitle-preview" aria-hidden="true" hidden>
+                    <span id="subtitlePreviewText"></span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -123,12 +126,60 @@
           </div>
           <div class="timeline" aria-label="Controles de reproducción">
             <button id="timelinePlay" class="timeline-play" type="button" aria-label="Reproducir animación" title="Reproducir">▶</button>
+            <button id="timelineReplay" class="timeline-play timeline-replay" type="button" aria-label="Reiniciar y reproducir animación" title="Reiniciar y reproducir">↻</button>
             <div class="timeline-track">
+              <span id="timelineHoverTime" class="timeline-hover-time" aria-hidden="true"></span>
               <input id="timelineSlider" type="range" min="0" max="1000" value="0" step="1" aria-label="Posición de la animación" />
               <div class="timeline-scale"><span>0:00</span><span id="timelineTime">0:00 / 0:00</span></div>
             </div>
           </div>
         </section>
+
+        <aside id="subtitleSidebar" class="subtitle-sidebar is-collapsed" aria-label="Subtítulos">
+          <div class="subtitle-sidebar-heading">
+            <button id="subtitleSidebarToggle" class="subtitle-sidebar-toggle" type="button" aria-expanded="false" aria-controls="subtitleSidebarContent" aria-label="Abrir subtítulos" title="Abrir subtítulos">CC</button>
+            <div class="subtitle-sidebar-title">
+              <span class="section-kicker">Subtítulos</span>
+              <span id="subtitleCount" class="subtitle-count">0</span>
+            </div>
+            <button id="subtitleSidebarCollapse" class="panel-collapse subtitle-sidebar-collapse" type="button" aria-label="Colapsar subtítulos" title="Colapsar subtítulos">›</button>
+          </div>
+          <div id="subtitleSidebarContent" class="subtitle-sidebar-content" aria-hidden="true">
+            <section class="subtitle-style-section" aria-labelledby="subtitleStyleTitle">
+              <h3 id="subtitleStyleTitle" class="subtitle-style-heading">Personalizar subtítulos</h3>
+              <div class="subtitle-style-grid">
+                <label for="subtitleBackgroundColor">Color de fondo<input id="subtitleBackgroundColor" type="color" value="#121b18" /></label>
+                <label for="subtitleTextColor">Color de letra<input id="subtitleTextColor" type="color" value="#ffffff" /></label>
+                <label class="subtitle-font-family" for="subtitleFontFamily">Fuente<select id="subtitleFontFamily">
+                  <option value="system-ui, sans-serif" selected>Sistema</option>
+                  <option value="Arial, sans-serif">Arial</option>
+                  <option value="Georgia, serif">Georgia</option>
+                  <option value="Verdana, sans-serif">Verdana</option>
+                  <option value="Trebuchet MS, sans-serif">Trebuchet MS</option>
+                  <option value="Courier New, monospace">Courier New</option>
+                </select></label>
+                <label for="subtitleFontSize">Tamaño (px)<input id="subtitleFontSize" type="number" min="12" max="128" step="1" value="42" /></label>
+              </div>
+            </section>
+            <label class="subtitle-voice-label" for="subtitleVoice">Voz para Speech</label>
+            <select id="subtitleVoice" class="subtitle-voice-select" aria-label="Voz de subtítulos">
+              <option value="">Cargando voces disponibles…</option>
+            </select>
+            <p id="subtitleVoiceStatus" class="subtitle-help" role="status">Las voces disponibles dependen del navegador y sistema.</p>
+            <p class="subtitle-help">La voz solo se previsualiza; el WebM exporta subtítulos, sin pista de voz.</p>
+            <p class="subtitle-help">Los textos largos avanzan automáticamente en fragmentos de una línea durante la duración del subtítulo.</p>
+            <button id="addSubtitle" class="subtitle-add-button" type="button">＋ Añadir en el tiempo actual</button>
+            <p id="subtitleStatus" class="subtitle-help" role="status">Haz clic en la línea de tiempo o añade un subtítulo desde el cabezal.</p>
+            <div class="subtitle-timeline" aria-label="Marcas de subtítulos">
+              <div id="subtitleTimelineTrack" class="subtitle-timeline-track">
+                <div id="subtitleTimelineMarkers" class="subtitle-timeline-markers"></div>
+                <span id="subtitleTimelinePlayhead" class="subtitle-timeline-playhead" aria-hidden="true"></span>
+              </div>
+              <div class="subtitle-timeline-scale"><span>0:00</span><span id="subtitleTimelineDuration">0:00</span></div>
+            </div>
+            <div id="subtitleList" class="subtitle-list" aria-live="polite"></div>
+          </div>
+        </aside>
       </section>
 
       <dialog id="exportDialog" class="export-dialog" aria-labelledby="exportTitle">
@@ -148,6 +199,7 @@
             </div>
             <p class="export-range-help">Se exporta Inicio–Final; la duración se ajusta al frame más cercano según el FPS.</p>
             <p id="exportRangeError" class="export-range-error" role="alert" hidden></p>
+            <p id="subtitleExportError" class="export-range-error" role="alert" hidden></p>
 
             <label>
               Resolución
