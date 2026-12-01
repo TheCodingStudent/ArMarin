@@ -4,8 +4,31 @@ const codeHighlight = document.querySelector('#codeHighlight');
 const codeTooltip = document.querySelector('#codeTooltip');
 const stage = document.querySelector('#stage');
 const timelinePlay = document.querySelector('#timelinePlay');
+const timelineReplay = document.querySelector('#timelineReplay');
 const timelineSlider = document.querySelector('#timelineSlider');
+const timelineTrack = document.querySelector('.timeline-track');
+const timelineHoverTime = document.querySelector('#timelineHoverTime');
 const timelineTime = document.querySelector('#timelineTime');
+const subtitleSidebar = document.querySelector('#subtitleSidebar');
+const subtitleSidebarToggle = document.querySelector('#subtitleSidebarToggle');
+const subtitleSidebarCollapse = document.querySelector('#subtitleSidebarCollapse');
+const subtitleVoice = document.querySelector('#subtitleVoice');
+const subtitleVoiceStatus = document.querySelector('#subtitleVoiceStatus');
+const subtitleStatus = document.querySelector('#subtitleStatus');
+const subtitleCount = document.querySelector('#subtitleCount');
+const addSubtitleButton = document.querySelector('#addSubtitle');
+const subtitleTimelineTrack = document.querySelector('#subtitleTimelineTrack');
+const subtitleTimelineMarkers = document.querySelector('#subtitleTimelineMarkers');
+const subtitleTimelinePlayhead = document.querySelector('#subtitleTimelinePlayhead');
+const subtitleTimelineDuration = document.querySelector('#subtitleTimelineDuration');
+const subtitleList = document.querySelector('#subtitleList');
+const subtitlePreview = document.querySelector('#subtitlePreview');
+const subtitlePreviewText = document.querySelector('#subtitlePreviewText');
+const subtitleLayoutContext = document.createElement('canvas').getContext('2d');
+const subtitleBackgroundColorInput = document.querySelector('#subtitleBackgroundColor');
+const subtitleFontFamilyInput = document.querySelector('#subtitleFontFamily');
+const subtitleFontSizeInput = document.querySelector('#subtitleFontSize');
+const subtitleTextColorInput = document.querySelector('#subtitleTextColor');
 const status = document.querySelector('#sceneStatus');
 const editorView = document.querySelector('#editorView');
 const docsView = document.querySelector('#docsView');
@@ -57,6 +80,7 @@ const exportStart = document.querySelector('#exportStart');
 const exportStartTime = document.querySelector('#exportStartTime');
 const exportEndTime = document.querySelector('#exportEndTime');
 const exportRangeError = document.querySelector('#exportRangeError');
+const subtitleExportError = document.querySelector('#subtitleExportError');
 const exportResolution = document.querySelector('#exportResolution');
 const exportCustomSize = document.querySelector('#exportCustomSize');
 const exportWidth = document.querySelector('#exportWidth');
@@ -76,6 +100,20 @@ const DEFAULT_CANVAS_WIDTH = 1920;
 const DEFAULT_CANVAS_HEIGHT = 1080;
 const MIN_CANVAS_DIMENSION = 320;
 const MAX_CANVAS_DIMENSION = 7680;
+const SUBTITLE_FONT_FAMILIES = [
+  'system-ui, sans-serif',
+  'Arial, sans-serif',
+  'Georgia, serif',
+  'Verdana, sans-serif',
+  'Trebuchet MS, sans-serif',
+  'Courier New, monospace'
+];
+const DEFAULT_SUBTITLE_STYLE = Object.freeze({
+  backgroundColor: '#121b18',
+  fontFamily: 'system-ui, sans-serif',
+  fontSize: 42,
+  textColor: '#ffffff'
+});
 
 const example = `// Curva de Lissajous — ratio 7/9
 const { width: canvasWidth, height: canvasHeight } = draw.canvas;
@@ -146,12 +184,21 @@ subtitle.animate({
 
 draw.wait(20000);`;
 
-const scenes = [{ id: 1, name: 'escena', code: example }];
+const scenes = [{ id: 1, name: 'escena', code: '', subtitles: [] }];
 let activeSceneIndex = 0;
 let nextSceneId = 2;
 editor.value = scenes[activeSceneIndex].code;
 let activeScene = null;
 let syntaxErrorLine = null;
+let nextSubtitleId = 1;
+let selectedSpeechVoiceURI = '';
+let availableSpeechVoices = [];
+let currentPlaybackTimeMs = 0;
+let activeSpeechCaptionId = null;
+let activeSpeechGeneration = 0;
+let activeSpeechStartedAt = null;
+let subtitleStyle = { ...DEFAULT_SUBTITLE_STYLE };
+const startedSpeechCaptionIds = new Set();
 
 function escapeHtml(value) {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -276,6 +323,522 @@ function currentScene() {
   return scenes[activeSceneIndex];
 }
 
+function normalizeSubtitleStyle(value) {
+  if (value == null) return { ...DEFAULT_SUBTITLE_STYLE };
+  if (typeof value !== 'object' || Array.isArray(value)) throw new Error('El estilo de subtítulos del proyecto no es válido');
+  const backgroundColor = String(value.backgroundColor ?? DEFAULT_SUBTITLE_STYLE.backgroundColor);
+  const fontFamily = String(value.fontFamily ?? DEFAULT_SUBTITLE_STYLE.fontFamily);
+  const fontSize = Number(value.fontSize ?? DEFAULT_SUBTITLE_STYLE.fontSize);
+  const textColor = String(value.textColor ?? DEFAULT_SUBTITLE_STYLE.textColor);
+  if (!/^#[0-9a-f]{6}$/i.test(backgroundColor)
+    || !SUBTITLE_FONT_FAMILIES.includes(fontFamily)
+    || !Number.isInteger(fontSize) || fontSize < 12 || fontSize > 128
+    || !/^#[0-9a-f]{6}$/i.test(textColor)) {
+    throw new Error('El estilo de subtítulos del proyecto no es válido');
+  }
+  return {
+    backgroundColor: backgroundColor.toLowerCase(),
+    fontFamily,
+    fontSize,
+    textColor: textColor.toLowerCase()
+  };
+}
+
+function rgbaFromHex(color, alpha) {
+  const channels = color.slice(1).match(/.{2}/g).map(channel => parseInt(channel, 16));
+  return `rgba(${channels.join(', ')}, ${alpha})`;
+}
+
+function normalizeSubtitles(value) {
+  if (value == null) return [];
+  if (!Array.isArray(value)) throw new Error('La lista de subtítulos del proyecto no es válida');
+  const ids = new Set();
+  return value.map((subtitle, index) => {
+    if (!subtitle || typeof subtitle !== 'object' || Array.isArray(subtitle)) throw new Error(`El subtítulo ${index + 1} no es válido`);
+    const startMs = Number(subtitle.startMs ?? 0);
+    const endMs = Number(subtitle.endMs ?? startMs + 2000);
+    const speech = subtitle.speech === true;
+    const measuredDurationMs = subtitle.measuredDurationMs == null ? null : Number(subtitle.measuredDurationMs);
+    if (!Number.isFinite(startMs) || startMs < 0
+      || !Number.isFinite(endMs) || endMs < startMs
+      || (measuredDurationMs !== null && (!Number.isFinite(measuredDurationMs) || measuredDurationMs <= 0
+        || !Number.isFinite(startMs + measuredDurationMs)))) {
+      throw new Error(`El subtítulo ${index + 1} tiene tiempos no válidos`);
+    }
+    const id = String(subtitle.id || `subtitle-${index + 1}`);
+    if (ids.has(id)) throw new Error(`El subtítulo ${index + 1} repite un identificador`);
+    ids.add(id);
+    return {
+      id,
+      text: String(subtitle.text || ''),
+      startMs,
+      endMs: Math.max(startMs + 100, endMs),
+      speech,
+      measuredDurationMs: speech ? measuredDurationMs : null,
+      measuredVoiceURI: speech ? String(subtitle.measuredVoiceURI || '') : ''
+    };
+  });
+}
+
+function subtitleDurationMs(subtitle) {
+  return subtitle.speech ? subtitle.measuredDurationMs : Math.max(0, subtitle.endMs - subtitle.startMs);
+}
+
+function subtitleEndMs(subtitle) {
+  const duration = subtitleDurationMs(subtitle);
+  return duration === null ? subtitle.startMs : subtitle.startMs + duration;
+}
+
+function estimateSpeechDurationMs(text) {
+  const wordCount = String(text || '').trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(1500, 1000 + wordCount * 800);
+}
+
+function syncSceneDuration(scene = activeScene, includeSpeechEstimates = Boolean(scene?.running)) {
+  if (!scene) return;
+  const baseDuration = Number(scene.baseDuration ?? scene.duration) || 0;
+  const subtitleDuration = currentScene().subtitles.reduce((duration, subtitle) => {
+    if (subtitle.speech && subtitle.measuredDurationMs === null) {
+      return Math.max(duration, includeSpeechEstimates ? subtitle.startMs + estimateSpeechDurationMs(subtitle.text) : subtitle.startMs);
+    }
+    return Math.max(duration, subtitleEndMs(subtitle));
+  }, 0);
+  scene.duration = Math.max(baseDuration, subtitleDuration);
+}
+
+function getSubtitleTimelineDuration(scene = activeScene) {
+  const sceneDuration = scene?.duration || 0;
+  const subtitleDuration = currentScene().subtitles.reduce((duration, subtitle) => Math.max(duration, subtitleEndMs(subtitle)), 0);
+  return Math.max(1000, sceneDuration, subtitleDuration);
+}
+
+function formatSubtitleTime(milliseconds) {
+  return (Math.max(0, milliseconds) / 1000).toFixed(2);
+}
+
+function applySubtitleStylePreview() {
+  const canvasWidth = getCanvasDimensions().width;
+  const previewScale = canvasWidth > 0 ? stageCanvas.getBoundingClientRect().width / canvasWidth : 0;
+  subtitlePreviewText.style.backgroundColor = rgbaFromHex(subtitleStyle.backgroundColor, 0.82);
+  subtitlePreviewText.style.color = subtitleStyle.textColor;
+  subtitlePreviewText.style.fontFamily = subtitleStyle.fontFamily;
+  subtitlePreviewText.style.fontSize = `${subtitleStyle.fontSize * (previewScale || 1)}px`;
+}
+
+function renderSubtitleStyleControls() {
+  subtitleBackgroundColorInput.value = subtitleStyle.backgroundColor;
+  subtitleFontFamilyInput.value = subtitleStyle.fontFamily;
+  subtitleFontSizeInput.value = String(subtitleStyle.fontSize);
+  subtitleTextColorInput.value = subtitleStyle.textColor;
+  applySubtitleStylePreview();
+}
+
+function splitSubtitleWord(word, context, maxWidth) {
+  const graphemes = typeof Intl.Segmenter === 'function'
+    ? Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(word), item => item.segment)
+    : Array.from(word);
+  const parts = [];
+  let part = '';
+  graphemes.forEach(grapheme => {
+    const candidate = part + grapheme;
+    if (part && context.measureText(candidate).width > maxWidth) {
+      parts.push(part);
+      part = grapheme;
+    } else {
+      part = candidate;
+    }
+  });
+  if (part) parts.push(part);
+  return parts;
+}
+
+function getSubtitleLines(text, context, maxWidth) {
+  const lines = [];
+  String(text || '').split(/\r?\n/).forEach(paragraph => {
+    const words = paragraph.trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return;
+    let line = '';
+    words.forEach(word => {
+      const candidate = line ? `${line} ${word}` : word;
+      if (context.measureText(candidate).width <= maxWidth) {
+        line = candidate;
+        return;
+      }
+      if (line) lines.push(line);
+      const parts = splitSubtitleWord(word, context, maxWidth);
+      lines.push(...parts.slice(0, -1));
+      line = parts[parts.length - 1] || '';
+    });
+    if (line) lines.push(line);
+  });
+  return lines;
+}
+
+function getSubtitlePage(subtitle, time, context, maxWidth) {
+  const lines = getSubtitleLines(subtitle.text, context, maxWidth);
+  if (lines.length <= 1) return lines[0] || '';
+  const pages = lines.map(line => ({
+    text: line,
+    weight: Math.max(1, line.replace(/\s/g, '').length)
+  }));
+  const duration = subtitleDurationMs(subtitle) ?? estimateSpeechDurationMs(subtitle.text);
+  const totalWeight = pages.reduce((total, page) => total + page.weight, 0);
+  const elapsed = Math.max(0, time - subtitle.startMs);
+  const targetWeight = Math.min(totalWeight - Number.EPSILON, elapsed / Math.max(1, duration) * totalWeight);
+  let accumulatedWeight = 0;
+  for (const page of pages) {
+    accumulatedWeight += page.weight;
+    if (targetWeight < accumulatedWeight) return page.text;
+  }
+  return pages[pages.length - 1].text;
+}
+
+function updateSubtitlePreview(time = currentPlaybackTimeMs) {
+  applySubtitleStylePreview();
+  const subtitles = currentScene().subtitles;
+  const activeSpeech = activeSpeechCaptionId
+    ? subtitles.find(subtitle => subtitle.id === activeSpeechCaptionId)
+    : null;
+  const caption = activeSpeech?.text
+    ? activeSpeech
+    : subtitles
+      .filter(subtitle => subtitle.text.trim() && time >= subtitle.startMs && time < subtitleEndMs(subtitle))
+      .sort((a, b) => b.startMs - a.startMs)[0];
+  subtitlePreview.hidden = !caption;
+  if (!caption) {
+    subtitlePreviewText.textContent = '';
+    return;
+  }
+  const canvasWidth = getCanvasDimensions().width;
+  subtitleLayoutContext.font = `600 ${subtitleStyle.fontSize}px ${subtitleStyle.fontFamily}`;
+  subtitlePreviewText.textContent = getSubtitlePage(caption, time, subtitleLayoutContext, canvasWidth * 0.86);
+}
+
+function updateSubtitlePlayhead(time = currentPlaybackTimeMs, durationOverride = null) {
+  const duration = durationOverride === null ? getSubtitleTimelineDuration() : Math.max(1000, durationOverride);
+  subtitleTimelinePlayhead.style.left = `${Math.max(0, Math.min(100, time / duration * 100))}%`;
+  subtitleTimelineDuration.textContent = formatTime(duration);
+}
+
+function updateSubtitlePlaybackTime(time, duration = null) {
+  currentPlaybackTimeMs = Math.max(0, Number(time) || 0);
+  updateSubtitlePreview(currentPlaybackTimeMs);
+  updateSubtitlePlayhead(currentPlaybackTimeMs, duration);
+  if (!activeScene?.running) return;
+  const dueCaptions = currentScene().subtitles
+    .filter(subtitle => subtitle.speech && subtitle.text.trim() && currentPlaybackTimeMs >= subtitle.startMs
+      && !startedSpeechCaptionIds.has(subtitle.id)
+      && (subtitle.measuredDurationMs === null || currentPlaybackTimeMs < subtitleEndMs(subtitle)))
+    .sort((a, b) => a.startMs - b.startMs);
+  if (dueCaptions.length) {
+    const caption = dueCaptions[0];
+    startedSpeechCaptionIds.add(caption.id);
+    playSpeechSubtitle(caption);
+  }
+}
+
+function normalizeSpeechElapsedDurationMs(elapsedTime, wallDurationMs) {
+  const elapsed = Number(elapsedTime);
+  const candidates = [elapsed * 1000, elapsed].filter(value => Number.isFinite(value) && value > 0);
+  if (!candidates.length) return Number.isFinite(wallDurationMs) && wallDurationMs > 0 ? wallDurationMs : 0;
+  if (!Number.isFinite(wallDurationMs) || wallDurationMs <= 0) return candidates[0];
+  return candidates.reduce((closest, candidate) =>
+    Math.abs(candidate - wallDurationMs) < Math.abs(closest - wallDurationMs) ? candidate : closest
+  );
+}
+
+function playSpeechSubtitle(subtitle) {
+  const synthesis = window.speechSynthesis;
+  if (!synthesis || typeof SpeechSynthesisUtterance !== 'function') {
+    subtitleStatus.textContent = 'Este navegador no admite SpeechSynthesis.';
+    return;
+  }
+  const voice = availableSpeechVoices.find(item => speechVoiceKey(item) === subtitleVoice.value);
+  if (!voice) {
+    subtitleStatus.textContent = 'Selecciona una voz disponible antes de reproducir Speech.';
+    return;
+  }
+  if (synthesis.speaking || synthesis.pending) {
+    subtitleStatus.textContent = 'Las voces se solapan; mueve la marca para separarlas.';
+    return;
+  }
+
+  const utterance = new SpeechSynthesisUtterance(subtitle.text);
+  utterance.voice = voice;
+  utterance.lang = voice.lang;
+  const generation = ++activeSpeechGeneration;
+  activeSpeechCaptionId = subtitle.id;
+  activeSpeechStartedAt = null;
+  utterance.onstart = () => {
+    if (generation !== activeSpeechGeneration) return;
+    activeSpeechStartedAt = performance.now();
+    updateSubtitlePreview(currentPlaybackTimeMs);
+  };
+  utterance.onend = event => {
+    if (generation !== activeSpeechGeneration) return;
+    const wallDuration = activeSpeechStartedAt === null ? 0 : performance.now() - activeSpeechStartedAt;
+    const measuredDuration = normalizeSpeechElapsedDurationMs(event.elapsedTime, wallDuration);
+    activeSpeechCaptionId = null;
+    activeSpeechStartedAt = null;
+    if (measuredDuration > 0) {
+      subtitle.measuredDurationMs = measuredDuration;
+      subtitle.endMs = subtitle.startMs + measuredDuration;
+      subtitle.measuredVoiceURI = speechVoiceKey(voice);
+      syncSceneDuration();
+      renderSubtitleEditor();
+      renderSubtitleTimeline();
+      updateSubtitlePreview(currentPlaybackTimeMs);
+      updateSubtitlePlayhead();
+      subtitleStatus.textContent = `Duración medida: ${formatSubtitleTime(measuredDuration)} s.`;
+    }
+    updateSubtitlePreview(currentPlaybackTimeMs);
+  };
+  utterance.onerror = event => {
+    if (generation !== activeSpeechGeneration || event.error === 'canceled' || event.error === 'interrupted') return;
+    activeSpeechCaptionId = null;
+    activeSpeechStartedAt = null;
+    subtitleStatus.textContent = `No se pudo reproducir la voz: ${event.error || 'error del sintetizador'}.`;
+    renderSubtitleEditor();
+    updateSubtitlePreview(currentPlaybackTimeMs);
+  };
+
+  try {
+    synthesis.speak(utterance);
+    updateSubtitlePreview(currentPlaybackTimeMs);
+  } catch (error) {
+    activeSpeechCaptionId = null;
+    activeSpeechStartedAt = null;
+    subtitleStatus.textContent = `No se pudo iniciar Speech: ${error.message}`;
+  }
+}
+
+function cancelSpeechPlayback() {
+  const hadActiveSpeech = activeSpeechCaptionId !== null;
+  activeSpeechGeneration += 1;
+  activeSpeechCaptionId = null;
+  activeSpeechStartedAt = null;
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+  if (hadActiveSpeech) renderSubtitleEditor();
+  updateSubtitlePreview(currentPlaybackTimeMs);
+}
+
+function renderSubtitleEditor() {
+  const subtitles = currentScene().subtitles;
+  subtitleCount.textContent = String(subtitles.length);
+  subtitleList.replaceChildren();
+  if (!subtitles.length) {
+    const empty = document.createElement('p');
+    empty.className = 'subtitle-empty';
+    empty.textContent = 'Aún no hay subtítulos. Añade uno en el cabezal o haz clic en la línea de tiempo.';
+    subtitleList.appendChild(empty);
+    return;
+  }
+
+  subtitles.forEach((subtitle, index) => {
+    const card = document.createElement('article');
+    card.className = `subtitle-card${activeSpeechCaptionId === subtitle.id || (currentPlaybackTimeMs >= subtitle.startMs && currentPlaybackTimeMs < subtitleEndMs(subtitle)) ? ' is-active' : ''}`;
+    card.dataset.subtitleId = subtitle.id;
+
+    const heading = document.createElement('div');
+    heading.className = 'subtitle-card-head';
+    const number = document.createElement('span');
+    number.textContent = `Subtítulo ${index + 1}`;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.dataset.action = 'remove';
+    remove.textContent = 'Eliminar';
+    remove.setAttribute('aria-label', `Eliminar subtítulo ${index + 1}`);
+    heading.append(number, remove);
+
+    const text = document.createElement('textarea');
+    text.dataset.field = 'text';
+    text.placeholder = 'Escribe el subtítulo';
+    text.setAttribute('aria-label', `Texto del subtítulo ${index + 1}`);
+    text.value = subtitle.text;
+
+    const speechLabel = document.createElement('label');
+    speechLabel.className = 'subtitle-speech-toggle';
+    const speech = document.createElement('input');
+    speech.type = 'checkbox';
+    speech.dataset.field = 'speech';
+    speech.checked = subtitle.speech;
+    const speechText = document.createElement('span');
+    speechText.textContent = 'Speech';
+    speechLabel.append(speech, speechText);
+
+    const times = document.createElement('div');
+    times.className = 'subtitle-time-fields';
+    const startLabel = document.createElement('label');
+    startLabel.textContent = 'Inicio (s)';
+    const start = document.createElement('input');
+    start.type = 'number';
+    start.min = '0';
+    start.step = '0.01';
+    start.dataset.field = 'start';
+    start.value = formatSubtitleTime(subtitle.startMs);
+    startLabel.appendChild(start);
+    times.appendChild(startLabel);
+
+    if (!subtitle.speech) {
+      const endLabel = document.createElement('label');
+      endLabel.textContent = 'Fin (s)';
+      const end = document.createElement('input');
+      end.type = 'number';
+      end.min = formatSubtitleTime(subtitle.startMs + 100);
+      end.step = '0.01';
+      end.dataset.field = 'end';
+      end.value = formatSubtitleTime(subtitle.endMs);
+      endLabel.appendChild(end);
+      times.appendChild(endLabel);
+    }
+
+    const durationStatus = document.createElement('p');
+    durationStatus.className = 'subtitle-duration-status';
+    if (subtitle.speech) {
+      durationStatus.textContent = subtitle.measuredDurationMs === null
+        ? 'Duración sin medir; escucha la frase para habilitar la exportación.'
+        : `Duración hablada: ${formatSubtitleTime(subtitle.measuredDurationMs)} s`;
+    } else {
+      durationStatus.textContent = 'Arrastra la marca para mover este tramo.';
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'subtitle-card-actions';
+    const test = document.createElement('button');
+    test.type = 'button';
+    test.dataset.action = 'preview';
+    test.textContent = '▶ Probar voz';
+    test.disabled = !subtitle.speech || !availableSpeechVoices.length || !subtitle.text.trim();
+    const placement = document.createElement('span');
+    placement.textContent = formatSubtitleTime(subtitle.startMs) + ' s';
+    actions.append(test, placement);
+
+    card.append(heading, text, speechLabel, times, durationStatus, actions);
+    subtitleList.appendChild(card);
+  });
+}
+
+function renderSubtitleTimeline(scene = activeScene) {
+  const subtitles = currentScene().subtitles;
+  const duration = getSubtitleTimelineDuration(scene);
+  subtitleTimelineMarkers.replaceChildren();
+  subtitleTimelineDuration.textContent = formatTime(duration);
+  subtitles.forEach((subtitle, index) => {
+    const marker = document.createElement('button');
+    marker.type = 'button';
+    marker.className = `subtitle-marker${subtitle.speech ? ' has-speech' : ''}${subtitle.speech && subtitle.measuredDurationMs === null ? ' is-unmeasured' : ''}`;
+    marker.dataset.subtitleId = subtitle.id;
+    marker.style.left = `${Math.max(0, Math.min(99, subtitle.startMs / duration * 100))}%`;
+    const visibleDuration = subtitleDurationMs(subtitle) || (subtitle.speech ? 0 : 100);
+    marker.style.width = subtitle.speech && subtitle.measuredDurationMs === null
+      ? '4px'
+      : `${Math.max(1.5, Math.min(100, visibleDuration / duration * 100))}%`;
+    marker.title = `${index + 1}. ${subtitle.text || 'Subtítulo sin texto'} · ${formatSubtitleTime(subtitle.startMs)} s`;
+    marker.setAttribute('aria-label', `Mover inicio del subtítulo ${index + 1}`);
+    subtitleTimelineMarkers.appendChild(marker);
+  });
+  updateSubtitlePlayhead(currentPlaybackTimeMs, duration);
+}
+
+function renderSubtitleControls(scene = activeScene) {
+  renderSubtitleEditor();
+  renderSubtitleTimeline(scene);
+  updateSubtitlePreview();
+}
+
+function speechVoiceKey(voice) {
+  return voice.voiceURI || `${voice.name}-${voice.lang}`;
+}
+
+function refreshSpeechVoices() {
+  const synthesis = window.speechSynthesis;
+  availableSpeechVoices = synthesis && typeof synthesis.getVoices === 'function' ? synthesis.getVoices() : [];
+  subtitleVoice.replaceChildren();
+  if (!synthesis || typeof SpeechSynthesisUtterance !== 'function') {
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = 'SpeechSynthesis no disponible';
+    subtitleVoice.appendChild(option);
+    subtitleVoice.disabled = true;
+    subtitleVoiceStatus.textContent = 'Este navegador no admite voces SpeechSynthesis.';
+    renderSubtitleEditor();
+    return;
+  }
+  if (!availableSpeechVoices.length) {
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = 'No hay voces disponibles';
+    subtitleVoice.appendChild(option);
+    subtitleVoice.disabled = true;
+    subtitleVoiceStatus.textContent = 'El navegador todavía no ofrece voces disponibles.';
+    renderSubtitleEditor();
+    return;
+  }
+
+  availableSpeechVoices.forEach(voice => {
+    const option = document.createElement('option');
+    option.value = speechVoiceKey(voice);
+    option.textContent = `${voice.name} (${voice.lang})${voice.default ? ' · predeterminada' : ''}`;
+    subtitleVoice.appendChild(option);
+  });
+  const preferred = availableSpeechVoices.find(voice => speechVoiceKey(voice) === selectedSpeechVoiceURI);
+  const defaultVoice = availableSpeechVoices.find(voice => voice.default) || availableSpeechVoices[0];
+  if (!preferred) selectedSpeechVoiceURI = speechVoiceKey(defaultVoice);
+  subtitleVoice.value = selectedSpeechVoiceURI;
+  subtitleVoice.disabled = false;
+  subtitleVoiceStatus.textContent = `${availableSpeechVoices.length} voz${availableSpeechVoices.length === 1 ? '' : 'es'} disponible${availableSpeechVoices.length === 1 ? '' : 's'} en este dispositivo.`;
+  renderSubtitleEditor();
+}
+
+function createSubtitle(startMs = currentPlaybackTimeMs) {
+  const parsedStart = Number(startMs);
+  const start = Number.isFinite(parsedStart) ? Math.max(0, parsedStart) : Math.max(0, currentPlaybackTimeMs);
+  const subtitle = {
+    id: `subtitle-${nextSubtitleId++}`,
+    text: '',
+    startMs: start,
+    endMs: start + 2000,
+    speech: false,
+    measuredDurationMs: null,
+    measuredVoiceURI: ''
+  };
+  currentScene().subtitles.push(subtitle);
+  syncSceneDuration();
+  renderSubtitleControls();
+  const textInput = subtitleList.querySelector(`[data-subtitle-id="${subtitle.id}"] textarea`);
+  if (textInput) textInput.focus();
+}
+
+function setSubtitleStart(subtitle, startMs, moveWholeRange = true) {
+  const parsedStart = Number(startMs);
+  if (!Number.isFinite(parsedStart)) return;
+  const nextStart = Math.max(0, parsedStart);
+  const delta = nextStart - subtitle.startMs;
+  subtitle.startMs = nextStart;
+  if (subtitle.speech && subtitle.measuredDurationMs !== null) {
+    subtitle.endMs = subtitle.startMs + subtitle.measuredDurationMs;
+  } else if (subtitle.speech) {
+    subtitle.endMs = subtitle.startMs + 2000;
+  } else if (!subtitle.speech && moveWholeRange) {
+    subtitle.endMs = Math.max(subtitle.startMs + 100, subtitle.endMs + delta);
+  }
+  syncSceneDuration();
+  renderSubtitleTimeline();
+  updateSubtitlePreview();
+  const card = subtitleList.querySelector(`[data-subtitle-id="${subtitle.id}"]`);
+  if (card) {
+    const startInput = card.querySelector('[data-field="start"]');
+    const endInput = card.querySelector('[data-field="end"]');
+    const placement = card.querySelector('.subtitle-card-actions span');
+    if (startInput) startInput.value = formatSubtitleTime(subtitle.startMs);
+    if (endInput) {
+      endInput.min = formatSubtitleTime(subtitle.startMs + 0.1);
+      endInput.value = formatSubtitleTime(subtitle.endMs);
+    }
+    if (placement) placement.textContent = `${formatSubtitleTime(subtitle.startMs)} s`;
+  }
+}
+
 function getCanvasDimensions() {
   const viewBox = stage.viewBox.baseVal;
   return {
@@ -302,6 +865,7 @@ function resizeStagePreview() {
   stageScrollContent.style.width = `${Math.max(stageViewport.clientWidth, width * scale)}px`;
   stageScrollContent.style.height = `${Math.max(stageViewport.clientHeight, height * scale)}px`;
   if (selectedScale === 'fit') { stageViewport.scrollLeft = 0; stageViewport.scrollTop = 0; }
+  updateSubtitlePreview();
 }
 
 function setCanvasDimensions(width, height, { renderScene = true } = {}) {
@@ -314,6 +878,8 @@ function setCanvasDimensions(width, height, { renderScene = true } = {}) {
   if (exportResolution.value === 'custom') syncCustomExportDimensions();
   updateExportOutputSize();
   if (renderScene) {
+    cancelSpeechPlayback();
+    startedSpeechCaptionIds.clear();
     if (activeScene?.running) activeScene.pause();
     setPlaybackUI(false);
     activeScene = null;
@@ -363,12 +929,17 @@ function renderSceneList() {
 function selectScene(index) {
   if (!scenes[index] || index === activeSceneIndex) return;
   scenes[activeSceneIndex].code = editor.value;
+  cancelSpeechPlayback();
+  startedSpeechCaptionIds.clear();
   if (activeScene?.running) activeScene.pause();
+  setPlaybackUI(false);
   activeScene = null;
   activeSceneIndex = index;
+  currentPlaybackTimeMs = 0;
   editor.value = currentScene().code;
   syntaxErrorLine = null;
   renderSceneList();
+  renderSubtitleControls();
   updateLineNumbers();
   validateSyntax();
   activeScene = runScene();
@@ -561,6 +1132,9 @@ function runScene() {
   try {
     if (!validateSyntax()) { updateLineNumbers(); return null; }
     new Function('draw', 'Bezier', 'Create', 'AddAt', 'DrawLine', 'FillIn', 'CreateFillIn', 'WriteTex', normalizeCode(editor.value))(draw, Bezier, Create, AddAt, DrawLine, FillIn, CreateFillIn, WriteTex);
+    scene.baseDuration = scene.duration;
+    syncSceneDuration(scene);
+    renderSubtitleTimeline(scene);
     updateTimeline(0, 0, scene.duration);
     status.textContent = scene.duration ? 'Escena lista' : 'Añade una animación';
     return scene;
@@ -578,6 +1152,26 @@ function formatTime(milliseconds) {
 function updateTimeline(progress, current, duration) {
   timelineSlider.value = Math.round(progress * 1000);
   timelineTime.textContent = `${formatTime(current)} / ${formatTime(duration)}`;
+  updateSubtitlePlaybackTime(current, duration);
+}
+
+function updateTimelineHoverTime(event) {
+  const sliderBounds = timelineSlider.getBoundingClientRect();
+  const trackBounds = timelineTrack.getBoundingClientRect();
+  const ratio = Math.max(0, Math.min(1, (event.clientX - sliderBounds.left) / sliderBounds.width));
+  const duration = Math.max(activeScene?.duration || 0, getSubtitleTimelineDuration());
+  const hoverTime = ratio * duration;
+  const tooltipWidth = timelineHoverTime.offsetWidth;
+  const left = Math.max(tooltipWidth / 2, Math.min(trackBounds.width - tooltipWidth / 2, event.clientX - trackBounds.left));
+  timelineHoverTime.textContent = `${formatSubtitleTime(hoverTime)} s`;
+  timelineHoverTime.style.left = `${left}px`;
+  timelineHoverTime.classList.add('is-visible');
+  timelineHoverTime.setAttribute('aria-hidden', 'false');
+}
+
+function hideTimelineHoverTime() {
+  timelineHoverTime.classList.remove('is-visible');
+  timelineHoverTime.setAttribute('aria-hidden', 'true');
 }
 
 function setPlaybackUI(isPlaying) {
@@ -595,15 +1189,54 @@ function finishPlayback(scene) {
 function play() {
   if (!activeScene) activeScene = runScene();
   if (!activeScene) return;
-  if (activeScene.running) { activeScene.pause(); setPlaybackUI(false); status.textContent = 'Pausada'; return; }
-  if (activeScene.paused) { activeScene.resume(); setPlaybackUI(true); status.textContent = 'La escena está en movimiento'; return; }
+  if (activeScene.running) {
+    activeScene.pause();
+    if (window.speechSynthesis) window.speechSynthesis.pause();
+    setPlaybackUI(false);
+    status.textContent = 'Pausada';
+    return;
+  }
+  if (activeScene.paused) {
+    syncSceneDuration(activeScene, true);
+    renderSubtitleTimeline();
+    activeScene.play((progress, current, duration) => { updateTimeline(progress, current, duration); }, () => finishPlayback(activeScene));
+    if (window.speechSynthesis) window.speechSynthesis.resume();
+    setPlaybackUI(true);
+    status.textContent = 'La escena está en movimiento';
+    return;
+  }
+  cancelSpeechPlayback();
+  startedSpeechCaptionIds.clear();
+  syncSceneDuration(activeScene, true);
+  renderSubtitleTimeline();
   setPlaybackUI(true); status.textContent = 'La escena está en movimiento';
   activeScene.play((progress, current, duration) => { updateTimeline(progress, current, duration); }, () => finishPlayback(activeScene));
 }
 
+function replay() {
+  if (activeScene?.running) activeScene.pause();
+  cancelSpeechPlayback();
+  startedSpeechCaptionIds.clear();
+  activeScene = runScene();
+  if (!activeScene) {
+    setPlaybackUI(false);
+    return;
+  }
+  syncSceneDuration(activeScene, true);
+  renderSubtitleTimeline();
+  activeScene.seek(0);
+  updateTimeline(0, 0, activeScene.duration);
+  activeScene.paused = activeScene.duration > 0;
+  setPlaybackUI(false);
+  status.textContent = 'Pausada';
+}
+
 editor.addEventListener('input', () => {
   currentScene().code = editor.value;
+  cancelSpeechPlayback();
+  startedSpeechCaptionIds.clear();
   if (activeScene?.running) activeScene.pause();
+  setPlaybackUI(false);
   activeScene = null;
   const valid = validateSyntax();
   updateLineNumbers();
@@ -750,12 +1383,18 @@ document.addEventListener('keydown', event => { if (event.key === 'Escape') { to
 
 newCode.addEventListener('click', () => {
   scenes[activeSceneIndex].code = editor.value;
-  scenes.push({ id: nextSceneId, name: `escena-${nextSceneId}`, code: '' });
+  cancelSpeechPlayback();
+  startedSpeechCaptionIds.clear();
+  if (activeScene?.running) activeScene.pause();
+  setPlaybackUI(false);
+  scenes.push({ id: nextSceneId, name: `escena-${nextSceneId}`, code: '', subtitles: [] });
   nextSceneId += 1;
   activeSceneIndex = scenes.length - 1;
   activeScene = null;
+  currentPlaybackTimeMs = 0;
   editor.value = '';
   renderSceneList();
+  renderSubtitleControls();
   updateLineNumbers();
   validateSyntax();
   activeScene = runScene();
@@ -797,8 +1436,10 @@ function saveProjectToFile() {
     format: 'armarin-project',
     version: 1,
     activeSceneId: currentScene().id,
+    speechVoiceURI: subtitleVoice.value,
+    subtitleStyle: { ...subtitleStyle },
     canvas: getCanvasDimensions(),
-    scenes: scenes.map(scene => ({ id: scene.id, name: scene.name, code: scene.code }))
+    scenes: scenes.map(scene => ({ id: scene.id, name: scene.name, code: scene.code, subtitles: scene.subtitles }))
   };
   const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -824,20 +1465,34 @@ projectFile.addEventListener('change', event => {
       const canvasWidth = Number(savedCanvas.width);
       const canvasHeight = Number(savedCanvas.height);
       if (!isValidCanvasDimensions(canvasWidth, canvasHeight)) throw new Error('Dimensiones del canvas no válidas');
+      const loadedSubtitleStyle = normalizeSubtitleStyle(project.subtitleStyle);
       const loadedScenes = project.scenes.map((scene, index) => ({
         id: Number(scene.id) || index + 1,
         name: normalizeSceneName(scene.name || `escena-${index + 1}`),
-        code: String(scene.code || '')
+        code: String(scene.code || ''),
+        subtitles: normalizeSubtitles(scene.subtitles)
       }));
       setCanvasDimensions(canvasWidth, canvasHeight, { renderScene: false });
+      cancelSpeechPlayback();
+      startedSpeechCaptionIds.clear();
       scenes.splice(0, scenes.length, ...loadedScenes);
+      subtitleStyle = loadedSubtitleStyle;
+      renderSubtitleStyleControls();
       const loadedIndex = scenes.findIndex(scene => scene.id === project.activeSceneId);
       activeSceneIndex = loadedIndex >= 0 ? loadedIndex : 0;
       nextSceneId = Math.max(...scenes.map(scene => scene.id)) + 1;
+      nextSubtitleId = scenes.reduce((highest, scene) => scene.subtitles.reduce((max, subtitle) => {
+        const match = subtitle.id.match(/^subtitle-(\d+)$/);
+        return match ? Math.max(max, Number(match[1])) : max;
+      }, highest), 0) + 1;
+      selectedSpeechVoiceURI = String(project.speechVoiceURI || '');
+      refreshSpeechVoices();
+      currentPlaybackTimeMs = 0;
       if (activeScene?.running) activeScene.pause();
       activeScene = null;
       editor.value = currentScene().code;
       renderSceneList();
+      renderSubtitleControls();
       updateLineNumbers();
       activeScene = runScene();
     } catch (error) {
@@ -853,7 +1508,8 @@ function resizeSidebar(event) {
   const bounds = workspace.getBoundingClientRect();
   const codeStart = editorPanel.getBoundingClientRect().left;
   const minimum = 320;
-  const maximum = Math.max(minimum, Math.min(900, bounds.width - 420));
+  const subtitleWidth = parseFloat(getComputedStyle(workspace).getPropertyValue('--subtitle-column')) || 50;
+  const maximum = Math.max(minimum, Math.min(900, bounds.width - 172 - 16 - subtitleWidth - 232));
   const width = Math.max(minimum, Math.min(maximum, event.clientX - codeStart));
   workspace.style.setProperty('--code-column', `${width}px`);
 }
@@ -1252,6 +1908,43 @@ function drawExportFrame(context, scene, width, height) {
   context.setTransform(1, 0, 0, 1, 0, 0);
 }
 
+function drawSubtitleExportFrame(context, subtitles, time, sceneWidth, sceneHeight) {
+  const subtitle = subtitles
+    .filter(item => item.text.trim() && time >= item.startMs && time < subtitleEndMs(item))
+    .sort((a, b) => b.startMs - a.startMs)[0];
+  if (!subtitle) return;
+
+  const scale = Math.min(context.canvas.width / sceneWidth, context.canvas.height / sceneHeight);
+  const offsetX = (context.canvas.width - sceneWidth * scale) / 2;
+  const offsetY = (context.canvas.height - sceneHeight * scale) / 2;
+  context.save();
+  context.setTransform(scale, 0, 0, scale, offsetX, offsetY);
+
+  const fontSize = subtitleStyle.fontSize;
+  const paddingX = fontSize * 0.55;
+  const paddingY = fontSize * 0.35;
+  const maxTextWidth = sceneWidth * 0.86;
+  context.font = `600 ${fontSize}px ${subtitleStyle.fontFamily}`;
+  const page = getSubtitlePage(subtitle, time, context, maxTextWidth);
+  const lines = page.split('\n');
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+
+  const lineHeight = fontSize * 1.24;
+  const boxHeight = lines.length * lineHeight + paddingY * 2;
+  const textWidth = lines.reduce((widest, line) => Math.max(widest, context.measureText(line).width), fontSize);
+  const boxWidth = Math.min(maxTextWidth + paddingX * 2, textWidth + paddingX * 2);
+  const x = (sceneWidth - boxWidth) / 2;
+  const y = sceneHeight - sceneHeight * 0.055 - boxHeight;
+  context.fillStyle = rgbaFromHex(subtitleStyle.backgroundColor, 0.82);
+  context.fillRect(x, y, boxWidth, boxHeight);
+  context.fillStyle = subtitleStyle.textColor;
+  lines.forEach((line, index) => {
+    context.fillText(line, sceneWidth / 2, y + paddingY + lineHeight * (index + 0.5), maxTextWidth);
+  });
+  context.restore();
+}
+
 function joinBytes(parts) {
   const length = parts.reduce((total, part) => total + part.length, 0);
   const result = new Uint8Array(length);
@@ -1407,7 +2100,32 @@ async function getWebMEncoderConfig(width, height, fps) {
   throw new Error('No hay un codificador VP8 o VP9 disponible para esta resolución y FPS');
 }
 
+function getSubtitleExportError() {
+  const speechSubtitles = currentScene().subtitles.filter(subtitle => subtitle.speech);
+  const unmeasured = speechSubtitles.find(subtitle => !subtitle.text.trim()
+    || subtitle.measuredDurationMs === null
+    || subtitle.measuredVoiceURI !== subtitleVoice.value);
+  if (unmeasured) {
+    return `Previsualiza la frase «${unmeasured.text.trim() || 'sin texto'}» con la voz seleccionada para medir su duración antes de exportar.`;
+  }
+  const ordered = speechSubtitles.slice().sort((a, b) => a.startMs - b.startMs);
+  for (let index = 1; index < ordered.length; index += 1) {
+    if (ordered[index].startMs < subtitleEndMs(ordered[index - 1])) {
+      return 'Hay frases habladas que se solapan. Mueve sus marcas para evitar el solapamiento antes de exportar.';
+    }
+  }
+  return '';
+}
+
 async function exportScene() {
+  const subtitleIssue = getSubtitleExportError();
+  if (subtitleIssue) {
+    subtitleExportError.textContent = subtitleIssue;
+    subtitleExportError.hidden = false;
+    return;
+  }
+  subtitleExportError.hidden = true;
+  subtitleExportError.textContent = '';
   if (!activeScene) activeScene = runScene();
   if (!activeScene || !activeScene.duration) {
     status.textContent = 'Añade una animación para exportar';
@@ -1442,6 +2160,7 @@ async function exportScene() {
     && activeScene.shapes.every(shape => canvasShapeTypes.has(shape.type));
   const wasRunning = activeScene.running;
   if (wasRunning) activeScene.pause();
+  cancelSpeechPlayback();
   setPlaybackUI(false);
   status.textContent = 'Exportando animación';
 
@@ -1508,6 +2227,7 @@ async function exportScene() {
           if (typeof image.close === 'function') image.close();
         }
       }
+      drawSubtitleExportFrame(context, currentScene().subtitles, elapsed, activeScene.width, activeScene.height);
 
       const timestamp = Math.round(frameIndex * 1_000_000 / fps);
       const nextTimestamp = Math.round((frameIndex + 1) * 1_000_000 / fps);
@@ -1590,6 +2310,8 @@ exportButton.addEventListener('click', () => {
   exportEndTime.disabled = !durationSeconds;
   exportRangeError.hidden = true;
   exportRangeError.textContent = '';
+  subtitleExportError.hidden = true;
+  subtitleExportError.textContent = '';
   exportSizeError.hidden = true;
   exportFileName.value = safeFileName(currentScene().name);
   exportProgress.hidden = true;
@@ -1667,24 +2389,196 @@ exportForm.addEventListener('submit', event => {
 });
 
 timelinePlay.addEventListener('click', play);
+timelineReplay.addEventListener('click', replay);
+timelineSlider.addEventListener('pointermove', updateTimelineHoverTime);
+timelineSlider.addEventListener('pointerleave', hideTimelineHoverTime);
 timelineSlider.addEventListener('input', () => {
   if (!activeScene) activeScene = runScene();
   if (!activeScene) return;
-  activeScene.seek((Number(timelineSlider.value) / 1000) * activeScene.duration);
+  cancelSpeechPlayback();
+  startedSpeechCaptionIds.clear();
+  const time = (Number(timelineSlider.value) / 1000) * activeScene.duration;
+  activeScene.seek(time);
+  updateTimeline(activeScene.duration ? time / activeScene.duration : 0, time, activeScene.duration);
   status.textContent = activeScene.running ? 'La escena está en movimiento' : 'Pausada';
 });
+
+function setSubtitleSidebarExpanded(expanded) {
+  subtitleSidebar.classList.toggle('is-collapsed', !expanded);
+  workspace.classList.toggle('subtitles-expanded', expanded);
+  subtitleSidebarToggle.setAttribute('aria-expanded', String(expanded));
+  subtitleSidebarToggle.setAttribute('aria-label', expanded ? 'Subtítulos abiertos' : 'Abrir subtítulos');
+  subtitleSidebarToggle.title = expanded ? 'Subtítulos abiertos' : 'Abrir subtítulos';
+  document.querySelector('#subtitleSidebarContent').setAttribute('aria-hidden', String(!expanded));
+}
+
+subtitleSidebarToggle.addEventListener('click', () => setSubtitleSidebarExpanded(true));
+subtitleSidebarCollapse.addEventListener('click', () => setSubtitleSidebarExpanded(false));
+addSubtitleButton.addEventListener('click', () => createSubtitle(currentPlaybackTimeMs));
+
+function updateSubtitleStyleFromControls() {
+  const fontSize = Number(subtitleFontSizeInput.value);
+  if (!Number.isInteger(fontSize) || !subtitleFontSizeInput.checkValidity()) {
+    subtitleFontSizeInput.reportValidity();
+    subtitleFontSizeInput.value = String(subtitleStyle.fontSize);
+    return;
+  }
+  subtitleStyle = normalizeSubtitleStyle({
+    backgroundColor: subtitleBackgroundColorInput.value,
+    fontFamily: subtitleFontFamilyInput.value,
+    fontSize,
+    textColor: subtitleTextColorInput.value
+  });
+  updateSubtitlePreview(currentPlaybackTimeMs);
+}
+
+[subtitleBackgroundColorInput, subtitleFontFamilyInput, subtitleTextColorInput, subtitleFontSizeInput]
+  .forEach(input => input.addEventListener('change', updateSubtitleStyleFromControls));
+
+subtitleVoice.addEventListener('change', () => {
+  selectedSpeechVoiceURI = subtitleVoice.value;
+  cancelSpeechPlayback();
+  if (activeScene?.running) activeScene.pause();
+  setPlaybackUI(false);
+  startedSpeechCaptionIds.clear();
+  scenes.forEach(scene => scene.subtitles.forEach(subtitle => {
+    if (!subtitle.speech) return;
+    subtitle.measuredDurationMs = null;
+    subtitle.measuredVoiceURI = '';
+  }));
+  syncSceneDuration(activeScene, true);
+  renderSubtitleControls();
+  subtitleStatus.textContent = 'Cambió la voz. Previsualiza cada frase hablada para medir su duración.';
+});
+
+subtitleList.addEventListener('input', event => {
+  const target = event.target;
+  const card = target.closest('.subtitle-card');
+  if (!card) return;
+  const subtitle = currentScene().subtitles.find(item => item.id === card.dataset.subtitleId);
+  if (!subtitle) return;
+  if (target.dataset.field === 'text') {
+    if (subtitle.text === target.value) return;
+    if (activeSpeechCaptionId === subtitle.id) cancelSpeechPlayback();
+    subtitle.text = target.value;
+    subtitle.measuredDurationMs = null;
+    subtitle.measuredVoiceURI = '';
+    syncSceneDuration();
+    renderSubtitleTimeline();
+    updateSubtitlePreview();
+    const durationStatus = card.querySelector('.subtitle-duration-status');
+    const testButton = card.querySelector('[data-action="preview"]');
+    if (subtitle.speech && durationStatus) durationStatus.textContent = 'Duración sin medir; escucha la frase para habilitar la exportación.';
+    if (testButton) testButton.disabled = !subtitle.speech || !availableSpeechVoices.length || !subtitle.text.trim();
+  }
+});
+
+subtitleList.addEventListener('change', event => {
+  const target = event.target;
+  const card = target.closest('.subtitle-card');
+  if (!card) return;
+  const subtitle = currentScene().subtitles.find(item => item.id === card.dataset.subtitleId);
+  if (!subtitle) return;
+
+  if (target.dataset.field === 'speech') {
+    if (target.checked && !availableSpeechVoices.length) {
+      target.checked = false;
+      subtitleStatus.textContent = 'No hay voces disponibles para activar Speech.';
+      return;
+    }
+    if (activeSpeechCaptionId === subtitle.id) cancelSpeechPlayback();
+    subtitle.speech = target.checked;
+    subtitle.measuredDurationMs = null;
+    subtitle.measuredVoiceURI = '';
+  } else if (target.dataset.field === 'start' || target.dataset.field === 'end') {
+    const seconds = Number(target.value);
+    if (!Number.isFinite(seconds) || !Number.isFinite(seconds * 1000) || seconds < 0 || !target.checkValidity()) {
+      subtitleStatus.textContent = 'Introduce tiempos válidos para el subtítulo.';
+      target.value = formatSubtitleTime(target.dataset.field === 'start' ? subtitle.startMs : subtitle.endMs);
+      return;
+    }
+    if (target.dataset.field === 'start') setSubtitleStart(subtitle, seconds * 1000);
+    else subtitle.endMs = Math.max(subtitle.startMs + 100, seconds * 1000);
+  }
+  syncSceneDuration();
+  renderSubtitleControls();
+});
+
+subtitleList.addEventListener('click', event => {
+  const button = event.target.closest('button[data-action]');
+  const card = button?.closest('.subtitle-card');
+  if (!button || !card) return;
+  const subtitle = currentScene().subtitles.find(item => item.id === card.dataset.subtitleId);
+  if (!subtitle) return;
+  if (button.dataset.action === 'remove') {
+    if (activeSpeechCaptionId === subtitle.id) cancelSpeechPlayback();
+    startedSpeechCaptionIds.delete(subtitle.id);
+    currentScene().subtitles = currentScene().subtitles.filter(item => item.id !== subtitle.id);
+    syncSceneDuration();
+    renderSubtitleControls();
+  } else if (button.dataset.action === 'preview') {
+    if (!subtitle.text.trim()) {
+      subtitleStatus.textContent = 'Escribe el texto antes de probar la voz.';
+      return;
+    }
+    cancelSpeechPlayback();
+    playSpeechSubtitle(subtitle);
+  }
+});
+
+subtitleTimelineTrack.addEventListener('pointerdown', event => {
+  const marker = event.target.closest('.subtitle-marker');
+  const rect = subtitleTimelineTrack.getBoundingClientRect();
+  const duration = getSubtitleTimelineDuration();
+  if (!marker) {
+    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const time = ratio * duration;
+    createSubtitle(time);
+    if (activeScene) {
+      activeScene.seek(time);
+      updateTimeline(activeScene.duration ? time / activeScene.duration : 0, time, activeScene.duration);
+    }
+    return;
+  }
+  const subtitle = currentScene().subtitles.find(item => item.id === marker.dataset.subtitleId);
+  if (!subtitle) return;
+  event.preventDefault();
+  const initialX = event.clientX;
+  const initialStart = subtitle.startMs;
+  let moved = false;
+  const move = moveEvent => {
+    const delta = (moveEvent.clientX - initialX) / rect.width * duration;
+    if (Math.abs(delta) > 1) moved = true;
+    if (moved) setSubtitleStart(subtitle, initialStart + delta);
+  };
+  const stop = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', stop);
+    window.removeEventListener('pointercancel', stop);
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', stop, { once: true });
+  window.addEventListener('pointercancel', stop, { once: true });
+});
+
+if (window.speechSynthesis && typeof window.speechSynthesis.addEventListener === 'function') {
+  window.speechSynthesis.addEventListener('voiceschanged', refreshSpeechVoices);
+}
 docsTab.addEventListener('click', showDocs);
 examplesTab.addEventListener('click', showExamples);
 examplesBackToEditor.addEventListener('click', showEditor);
 loadIntroExample.addEventListener('click', () => {
   editor.value = introExampleCode.textContent;
   editor.dispatchEvent(new Event('input', { bubbles: true }));
+  currentScene().subtitles = [];
+  renderSubtitleControls();
   showEditor();
   activeScene = runScene();
   if (activeScene) activeScene.seek(0);
 });
 backToEditor.addEventListener('click', showEditor);
 homeButton.addEventListener('click', showEditor);
+renderSubtitleStyleControls();
 setCanvasDimensions(Number(canvasWidthInput.value), Number(canvasHeightInput.value), { renderScene: false });
 const stageResizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(resizeStagePreview) : null;
 if (stageResizeObserver) stageResizeObserver.observe(stageViewport);
@@ -1694,4 +2588,7 @@ else window.addEventListener('resize', syncEditorLayers);
 window.addEventListener('resize', resizeStagePreview);
 requestAnimationFrame(resizeStagePreview);
 renderSceneList();
-updateLineNumbers(); activeScene = runScene();
+updateLineNumbers();
+activeScene = runScene();
+refreshSpeechVoices();
+renderSubtitleControls();
