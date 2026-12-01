@@ -20,6 +20,14 @@ const center = draw.dot({
 
 Las primitivas reciben sus propiedades en un objeto literal; por ejemplo, `draw.circle({ x: 300, y: 250, radius: 60 })`. `draw.text(value, props)` y `draw.functionGraph(fn, props)` reciben además el valor o la función como primer argumento.
 
+### Editor visual
+
+El menú **Insertar** abre un editor visual para `circle`, `dot`, `rect`, `line`, `arrow`, `polygon`, `polyline`, `arc`, `path`, `trace`, `axes`, `functionGraph`, `background`, `text` y `tex`. Sus controles actualizan una vista previa; al confirmar, el código generado se inserta en la selección actual del editor o en la posición del cursor.
+
+Las coordenadas de posición no se editan en el diálogo: las figuras que usan `x` y `y` se insertan centradas en el canvas; las líneas y flechas también se centran. Los puntos de polígonos y polilíneas se introducen como desplazamientos respecto al centro y se convierten a coordenadas del canvas en el código generado. La vista previa conserva la proporción de las figuras.
+
+Para una traza, indica el nombre de una figura ya declarada. Para una gráfica, escribe una expresión JavaScript en `x`, como `Math.sin(x)`. Las rutas SVG conservan coordenadas de canvas en su atributo `d`.
+
 Como valores comunes, las figuras usan `fill: "none"`, `border: "none"`, `borderWidth: 0`, `borderStyle: "solid"`, `scale: 1`, `rotation: 0` y `opacity: 1`, salvo que se indique otro valor.
 
 Valores geométricos iniciales que se usan cuando se omiten propiedades:

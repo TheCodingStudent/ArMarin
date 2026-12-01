@@ -154,6 +154,14 @@ editor.addEventListener('scroll', () => {
   syncEditorLayers();
 });
 editor.addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+    const key = event.key.toLowerCase();
+    const command = key === 'z' ? (event.shiftKey ? 'redo' : 'undo') : key === 'y' ? 'redo' : null;
+    if (command && runFallbackEditorHistory(command)) {
+      event.preventDefault();
+      return;
+    }
+  }
   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); play(); return; }
   if (event.key === 'Tab') { event.preventDefault(); const start = editor.selectionStart; editor.setRangeText('  ', start, editor.selectionEnd, 'end'); updateLineNumbers(); return; }
 
@@ -227,22 +235,29 @@ function showExamples() {
 
 function toggleFileMenu(force) {
   const open = typeof force === 'boolean' ? force : fileMenu.hasAttribute('hidden');
-  if (open) { toggleEditMenu(false); toggleViewMenu(false); }
+  if (open) { toggleEditMenu(false); toggleInsertMenu(false); toggleViewMenu(false); }
   fileMenu.toggleAttribute('hidden', !open);
   fileMenuButton.setAttribute('aria-expanded', String(open));
 }
 
 function toggleEditMenu(force) {
   const open = typeof force === 'boolean' ? force : editMenu.hasAttribute('hidden');
-  if (open) { toggleFileMenu(false); toggleViewMenu(false); }
+  if (open) { toggleFileMenu(false); toggleInsertMenu(false); toggleViewMenu(false); }
   editMenu.toggleAttribute('hidden', !open);
   editMenuButton.setAttribute('aria-expanded', String(open));
   if (open) updateEditCommands();
 }
 
+function toggleInsertMenu(force) {
+  const open = typeof force === 'boolean' ? force : insertMenu.hasAttribute('hidden');
+  if (open) { toggleFileMenu(false); toggleEditMenu(false); toggleViewMenu(false); }
+  insertMenu.toggleAttribute('hidden', !open);
+  insertMenuButton.setAttribute('aria-expanded', String(open));
+}
+
 function toggleViewMenu(force) {
   const open = typeof force === 'boolean' ? force : viewMenu.hasAttribute('hidden');
-  if (open) { toggleFileMenu(false); toggleEditMenu(false); }
+  if (open) { toggleFileMenu(false); toggleEditMenu(false); toggleInsertMenu(false); }
   viewMenu.toggleAttribute('hidden', !open);
   viewMenuButton.setAttribute('aria-expanded', String(open));
 }
@@ -250,6 +265,7 @@ function toggleViewMenu(force) {
 function closeMenus() {
   toggleFileMenu(false);
   toggleEditMenu(false);
+  toggleInsertMenu(false);
   toggleViewMenu(false);
 }
 
@@ -272,9 +288,31 @@ function focusCodeEditor() {
 function runHistoryCommand(command) {
   toggleEditMenu(false);
   focusCodeEditor();
-  if (!document.execCommand(command)) {
-    status.textContent = command === 'undo' ? 'No hay cambios para deshacer' : 'No hay cambios para rehacer';
-  }
+  const previousValue = editor.value;
+  const succeeded = document.execCommand(command);
+  if (succeeded && editor.value !== previousValue) return;
+  if (runFallbackEditorHistory(command)) return;
+  if (!succeeded) status.textContent = command === 'undo' ? 'No hay cambios para deshacer' : 'No hay cambios para rehacer';
+}
+
+const fallbackEditorHistory = [];
+let fallbackEditorHistoryIndex = 0;
+
+function runFallbackEditorHistory(command) {
+  const scene = currentScene();
+  const entry = command === 'undo'
+    ? fallbackEditorHistory[fallbackEditorHistoryIndex - 1]
+    : fallbackEditorHistory[fallbackEditorHistoryIndex];
+  if (!entry || entry.scene !== scene) return false;
+  const expectedValue = command === 'undo' ? entry.after : entry.before;
+  if (editor.value !== expectedValue) return false;
+  editor.value = command === 'undo' ? entry.before : entry.after;
+  editor.dispatchEvent(new Event('input', { bubbles: true }));
+  const selectionStart = command === 'undo' ? entry.beforeSelectionStart : entry.afterSelectionStart;
+  const selectionEnd = command === 'undo' ? entry.beforeSelectionEnd : entry.afterSelectionEnd;
+  editor.setSelectionRange(selectionStart, selectionEnd);
+  fallbackEditorHistoryIndex += command === 'undo' ? -1 : 1;
+  return true;
 }
 
 function replaceEditorSelection(start, end, text) {
@@ -284,6 +322,28 @@ function replaceEditorSelection(start, end, text) {
   const succeeded = command === 'insertText'
     ? document.execCommand(command, false, text)
     : document.execCommand(command);
+  if (!succeeded && typeof editor.setRangeText === 'function') {
+    const before = editor.value;
+    const beforeSelectionStart = editor.selectionStart;
+    const beforeSelectionEnd = editor.selectionEnd;
+    editor.setRangeText(text, start, end, 'end');
+    const after = editor.value;
+    if (before !== after) {
+      fallbackEditorHistory.splice(fallbackEditorHistoryIndex);
+      fallbackEditorHistory.push({
+        scene: currentScene(),
+        before,
+        after,
+        beforeSelectionStart,
+        beforeSelectionEnd,
+        afterSelectionStart: editor.selectionStart,
+        afterSelectionEnd: editor.selectionEnd
+      });
+      fallbackEditorHistoryIndex = fallbackEditorHistory.length;
+    }
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }
   if (!succeeded) {
     const message = 'El navegador no pudo aplicar el cambio al código.';
     status.textContent = message;

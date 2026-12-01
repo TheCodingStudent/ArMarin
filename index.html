@@ -46,6 +46,26 @@
             </div>
           </div>
           <div class="menu-group">
+            <button id="insertMenuButton" type="button" aria-expanded="false" aria-controls="insertMenu">Insertar</button>
+            <div id="insertMenu" class="menu-dropdown insert-dropdown" hidden aria-label="Primitivas">
+              <button type="button" data-primitive="circle">Círculo</button>
+              <button type="button" data-primitive="dot">Punto</button>
+              <button type="button" data-primitive="rect">Rectángulo</button>
+              <button type="button" data-primitive="line">Línea</button>
+              <button type="button" data-primitive="arrow">Flecha</button>
+              <button type="button" data-primitive="polygon">Polígono</button>
+              <button type="button" data-primitive="polyline">Polilínea</button>
+              <button type="button" data-primitive="arc">Arco</button>
+              <button type="button" data-primitive="path">Ruta SVG</button>
+              <button type="button" data-primitive="trace">Traza</button>
+              <button type="button" data-primitive="axes">Ejes</button>
+              <button type="button" data-primitive="functionGraph">Gráfica</button>
+              <button type="button" data-primitive="background">Fondo</button>
+              <button type="button" data-primitive="text">Texto</button>
+              <button type="button" data-primitive="tex">LaTeX</button>
+            </div>
+          </div>
+          <div class="menu-group">
             <button id="viewMenuButton" type="button" aria-expanded="false" aria-controls="viewMenu">Ver</button>
             <div id="viewMenu" class="menu-dropdown view-dropdown" hidden>
               <label><input id="toggleCode" type="checkbox" checked /> Barra de código</label>
@@ -315,6 +335,33 @@
             <button id="exportStart" class="export-primary" type="submit">Exportar WebM</button>
           </div>
         </form>
+      </dialog>
+
+      <dialog id="primitiveDialog" class="primitive-dialog" aria-labelledby="primitiveDialogTitle">
+        <div class="primitive-dialog-layout">
+          <header class="primitive-dialog-header">
+            <div>
+              <span class="section-kicker">Editor visual</span>
+              <h2 id="primitiveDialogTitle">Insertar primitiva</h2>
+            </div>
+            <button id="primitiveDialogClose" class="export-close" type="button" aria-label="Cerrar">×</button>
+          </header>
+          <div class="primitive-dialog-body">
+            <div id="primitiveFields" class="primitive-fields"></div>
+            <section class="primitive-preview" aria-label="Vista previa de la primitiva">
+              <div class="primitive-preview-heading">
+                <span>VISTA PREVIA</span>
+                <span id="primitivePreviewType"></span>
+              </div>
+              <svg id="primitivePreviewSvg" viewBox="0 0 640 360" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Vista previa de la primitiva"></svg>
+              <p id="primitivePreviewStatus" role="status" aria-live="polite"></p>
+            </section>
+          </div>
+          <div class="export-dialog-actions">
+            <button id="primitiveDialogCancel" class="export-secondary" type="button">Cancelar</button>
+            <button id="primitiveInsertButton" class="export-primary" type="button">Insertar en código</button>
+          </div>
+        </div>
       </dialog>
 
       <section id="docsView" class="docs docs-view reference-page is-hidden" aria-labelledby="docsTitle" aria-hidden="true">
@@ -625,6 +672,7 @@ draw.wait(1000);</code></pre>
     <script src="js/ui/state.js"></script>
     <script src="js/core/drawing-api.js"></script>
     <script src="js/ui/editor.js"></script>
+    <script src="js/ui/visual-editor.js"></script>
     <script src="js/ui/subtitles.js"></script>
     <script src="js/export/webm.js"></script>
     <script src="js/ui/docs.js"></script>
