@@ -89,6 +89,13 @@ function subtitleEndMs(subtitle) {
   return duration === null ? subtitle.startMs : subtitle.startMs + duration;
 }
 
+function subtitleTimelineDurationMs(subtitle) {
+  if (subtitle.speech && subtitle.measuredDurationMs === null) {
+    return subtitle.text.trim() ? estimateSpeechDurationMs(subtitle.text) : null;
+  }
+  return subtitleDurationMs(subtitle);
+}
+
 function estimateSpeechDurationMs(text) {
   const wordCount = String(text || '').trim().split(/\s+/).filter(Boolean).length;
   return Math.max(1500, 1000 + wordCount * 800);
@@ -108,7 +115,10 @@ function syncSceneDuration(scene = activeScene, includeSpeechEstimates = Boolean
 
 function getSubtitleTimelineDuration(scene = activeScene) {
   const sceneDuration = scene?.duration || 0;
-  const subtitleDuration = currentScene().subtitles.reduce((duration, subtitle) => Math.max(duration, subtitleEndMs(subtitle)), 0);
+  const subtitleDuration = currentScene().subtitles.reduce((duration, subtitle) => {
+    const visibleDuration = subtitleTimelineDurationMs(subtitle);
+    return Math.max(duration, subtitle.startMs + (visibleDuration ?? 0));
+  }, 0);
   return Math.max(1000, sceneDuration, subtitleDuration);
 }
 
@@ -329,7 +339,7 @@ function renderSubtitleEditor() {
   if (!subtitles.length) {
     const empty = document.createElement('p');
     empty.className = 'subtitle-empty';
-    empty.textContent = 'Aún no hay subtítulos. Añade uno en el cabezal o haz clic en la línea de tiempo.';
+    empty.textContent = 'Todavía no hay frases. Añade una desde la línea de tiempo o el cabezal.';
     subtitleList.appendChild(empty);
     return;
   }
@@ -350,11 +360,15 @@ function renderSubtitleEditor() {
     remove.setAttribute('aria-label', `Eliminar subtítulo ${index + 1}`);
     heading.append(number, remove);
 
+    const textField = document.createElement('label');
+    textField.className = 'subtitle-text-field';
+    textField.append('Texto de la frase');
     const text = document.createElement('textarea');
     text.dataset.field = 'text';
     text.placeholder = 'Escribe el subtítulo';
     text.setAttribute('aria-label', `Texto del subtítulo ${index + 1}`);
     text.value = subtitle.text;
+    textField.appendChild(text);
 
     const speechLabel = document.createElement('label');
     speechLabel.className = 'subtitle-speech-toggle';
@@ -363,7 +377,7 @@ function renderSubtitleEditor() {
     speech.dataset.field = 'speech';
     speech.checked = subtitle.speech;
     const speechText = document.createElement('span');
-    speechText.textContent = 'Speech';
+    speechText.textContent = 'Leer en voz alta (Speech)';
     speechLabel.append(speech, speechText);
 
     const times = document.createElement('div');
@@ -396,7 +410,7 @@ function renderSubtitleEditor() {
     durationStatus.className = 'subtitle-duration-status';
     if (subtitle.speech) {
       durationStatus.textContent = subtitle.measuredDurationMs === null
-        ? 'Duración sin medir; escucha la frase para habilitar la exportación.'
+        ? 'La marca muestra una estimación; pulsa «Probar voz» para medirla y habilitar la exportación.'
         : `Duración hablada: ${formatSubtitleTime(subtitle.measuredDurationMs)} s`;
     } else {
       durationStatus.textContent = 'Arrastra la marca para mover este tramo.';
@@ -413,7 +427,7 @@ function renderSubtitleEditor() {
     placement.textContent = `${formatSubtitleTime(subtitle.startMs)} s`;
     actions.append(test, placement);
 
-    card.append(heading, text, speechLabel, times, durationStatus, actions);
+    card.append(heading, textField, speechLabel, times, durationStatus, actions);
     subtitleList.appendChild(card);
   });
 }
@@ -429,12 +443,15 @@ function renderSubtitleTimeline(scene = activeScene) {
     marker.className = `subtitle-marker${subtitle.speech ? ' has-speech' : ''}${subtitle.speech && subtitle.measuredDurationMs === null ? ' is-unmeasured' : ''}`;
     marker.dataset.subtitleId = subtitle.id;
     marker.style.left = `${Math.max(0, Math.min(99, subtitle.startMs / duration * 100))}%`;
-    const visibleDuration = subtitleDurationMs(subtitle) || (subtitle.speech ? 0 : 100);
-    marker.style.width = subtitle.speech && subtitle.measuredDurationMs === null
+    const visibleDuration = subtitleTimelineDurationMs(subtitle);
+    marker.style.width = visibleDuration === null
       ? '4px'
       : `${Math.max(1.5, Math.min(100, visibleDuration / duration * 100))}%`;
-    marker.title = `${index + 1}. ${subtitle.text || 'Subtítulo sin texto'} · ${formatSubtitleTime(subtitle.startMs)} s`;
-    marker.setAttribute('aria-label', `Mover inicio del subtítulo ${index + 1}`);
+    const durationHint = visibleDuration === null
+      ? ''
+      : ` · duración ${formatSubtitleTime(visibleDuration)} s${subtitle.speech && subtitle.measuredDurationMs === null ? ' (aproximada)' : ''}`;
+    marker.title = `${index + 1}. ${subtitle.text || 'Subtítulo sin texto'} · ${formatSubtitleTime(subtitle.startMs)} s${durationHint}`;
+    marker.setAttribute('aria-label', `Mover inicio del subtítulo ${index + 1}${durationHint}`);
     subtitleTimelineMarkers.appendChild(marker);
   });
   updateSubtitlePlayhead(currentPlaybackTimeMs, duration);

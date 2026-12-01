@@ -145,39 +145,74 @@
             <button id="subtitleSidebarCollapse" class="panel-collapse subtitle-sidebar-collapse" type="button" aria-label="Colapsar subtítulos" title="Colapsar subtítulos">›</button>
           </div>
           <div id="subtitleSidebarContent" class="subtitle-sidebar-content" aria-hidden="true">
-            <section class="subtitle-style-section" aria-labelledby="subtitleStyleTitle">
-              <h3 id="subtitleStyleTitle" class="subtitle-style-heading">Personalizar subtítulos</h3>
-              <div class="subtitle-style-grid">
-                <label for="subtitleBackgroundColor">Color de fondo<input id="subtitleBackgroundColor" type="color" value="#121b18" /></label>
-                <label for="subtitleTextColor">Color de letra<input id="subtitleTextColor" type="color" value="#ffffff" /></label>
-                <label class="subtitle-font-family" for="subtitleFontFamily">Fuente<select id="subtitleFontFamily">
-                  <option value="system-ui, sans-serif" selected>Sistema</option>
-                  <option value="Arial, sans-serif">Arial</option>
-                  <option value="Georgia, serif">Georgia</option>
-                  <option value="Verdana, sans-serif">Verdana</option>
-                  <option value="Trebuchet MS, sans-serif">Trebuchet MS</option>
-                  <option value="Courier New, monospace">Courier New</option>
-                </select></label>
-                <label for="subtitleFontSize">Tamaño (px)<input id="subtitleFontSize" type="number" min="12" max="128" step="1" value="42" /></label>
+            <section class="subtitle-workflow-section" aria-labelledby="subtitleTimelineTitle">
+              <div class="subtitle-section-heading">
+                <div>
+                  <span class="subtitle-step-label">01 · TIEMPO</span>
+                  <h3 id="subtitleTimelineTitle">Línea de tiempo</h3>
+                </div>
+                <button id="addSubtitle" class="subtitle-add-button" type="button" aria-label="Añadir un subtítulo en la posición actual del cabezal">＋ En cabezal</button>
+              </div>
+              <p class="subtitle-instruction">Haz clic para crear una frase en ese instante; arrastra una marca para moverla.</p>
+              <div class="subtitle-timeline" aria-label="Marcas de subtítulos">
+                <div id="subtitleTimelineTrack" class="subtitle-timeline-track">
+                  <div id="subtitleTimelineMarkers" class="subtitle-timeline-markers"></div>
+                  <span id="subtitleTimelinePlayhead" class="subtitle-timeline-playhead" aria-hidden="true"></span>
+                </div>
+                <div class="subtitle-timeline-scale"><span>0:00</span><span id="subtitleTimelineDuration">0:00</span></div>
+              </div>
+              <div class="subtitle-legend" aria-label="Tipos de marca">
+                <span><i></i>Texto</span>
+                <span><i class="is-speech"></i>Speech</span>
               </div>
             </section>
-            <label class="subtitle-voice-label" for="subtitleVoice">Voz para Speech</label>
-            <select id="subtitleVoice" class="subtitle-voice-select" aria-label="Voz de subtítulos">
-              <option value="">Cargando voces disponibles…</option>
-            </select>
-            <p id="subtitleVoiceStatus" class="subtitle-help" role="status">Las voces disponibles dependen del navegador y sistema.</p>
-            <p class="subtitle-help">La voz solo se previsualiza; el WebM exporta subtítulos, sin pista de voz.</p>
-            <p class="subtitle-help">Los textos largos avanzan automáticamente en fragmentos de una línea durante la duración del subtítulo.</p>
-            <button id="addSubtitle" class="subtitle-add-button" type="button">＋ Añadir en el tiempo actual</button>
-            <p id="subtitleStatus" class="subtitle-help" role="status">Haz clic en la línea de tiempo o añade un subtítulo desde el cabezal.</p>
-            <div class="subtitle-timeline" aria-label="Marcas de subtítulos">
-              <div id="subtitleTimelineTrack" class="subtitle-timeline-track">
-                <div id="subtitleTimelineMarkers" class="subtitle-timeline-markers"></div>
-                <span id="subtitleTimelinePlayhead" class="subtitle-timeline-playhead" aria-hidden="true"></span>
+
+            <p id="subtitleStatus" class="subtitle-status" role="status">Elige un instante en la línea de tiempo o añade desde el cabezal.</p>
+
+            <section class="subtitle-captions-section" aria-labelledby="subtitleListTitle">
+              <div class="subtitle-section-heading subtitle-list-heading">
+                <div>
+                  <span class="subtitle-step-label">02 · CONTENIDO</span>
+                  <h3 id="subtitleListTitle">Frases</h3>
+                </div>
+                <span class="subtitle-list-hint">Texto y tiempos</span>
               </div>
-              <div class="subtitle-timeline-scale"><span>0:00</span><span id="subtitleTimelineDuration">0:00</span></div>
-            </div>
-            <div id="subtitleList" class="subtitle-list" aria-live="polite"></div>
+              <div id="subtitleList" class="subtitle-list" aria-live="polite"></div>
+            </section>
+
+            <details class="subtitle-settings">
+              <summary>
+                <span class="subtitle-settings-title">Apariencia y voz</span>
+                <span class="subtitle-settings-hint">Estilo, tipografía y Speech</span>
+              </summary>
+              <div class="subtitle-settings-content">
+                <section class="subtitle-style-section" aria-labelledby="subtitleStyleTitle">
+                  <h3 id="subtitleStyleTitle" class="subtitle-style-heading">Estilo del subtítulo</h3>
+                  <div class="subtitle-style-grid">
+                    <label for="subtitleBackgroundColor">Fondo<input id="subtitleBackgroundColor" type="color" value="#121b18" /></label>
+                    <label for="subtitleTextColor">Texto<input id="subtitleTextColor" type="color" value="#ffffff" /></label>
+                    <label class="subtitle-font-family" for="subtitleFontFamily">Fuente<select id="subtitleFontFamily">
+                      <option value="system-ui, sans-serif" selected>Sistema</option>
+                      <option value="Arial, sans-serif">Arial</option>
+                      <option value="Georgia, serif">Georgia</option>
+                      <option value="Verdana, sans-serif">Verdana</option>
+                      <option value="Trebuchet MS, sans-serif">Trebuchet MS</option>
+                      <option value="Courier New, monospace">Courier New</option>
+                    </select></label>
+                    <label for="subtitleFontSize">Tamaño (px)<input id="subtitleFontSize" type="number" min="12" max="128" step="1" value="42" /></label>
+                  </div>
+                </section>
+                <div class="subtitle-voice-section">
+                  <label class="subtitle-voice-label" for="subtitleVoice">Voz para Speech</label>
+                  <select id="subtitleVoice" class="subtitle-voice-select" aria-label="Voz de subtítulos">
+                    <option value="">Cargando voces disponibles…</option>
+                  </select>
+                  <p id="subtitleVoiceStatus" class="subtitle-help" role="status">Las voces disponibles dependen del navegador y sistema.</p>
+                  <p class="subtitle-help">La voz se previsualiza aquí; el WebM incluye el texto, no audio.</p>
+                </div>
+                <p class="subtitle-help subtitle-settings-note">Los textos largos avanzan en fragmentos de una línea según la duración de la frase.</p>
+              </div>
+            </details>
           </div>
         </aside>
       </section>
