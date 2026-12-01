@@ -86,7 +86,8 @@ function subtitleDurationMs(subtitle) {
 
 function subtitleEndMs(subtitle) {
   const duration = subtitleDurationMs(subtitle);
-  return duration === null ? subtitle.startMs : subtitle.startMs + duration;
+  const estimatedDuration = subtitle.text.trim() ? estimateSpeechDurationMs(subtitle.text) : 0;
+  return subtitle.startMs + (duration ?? estimatedDuration);
 }
 
 function subtitleTimelineDurationMs(subtitle) {
@@ -225,15 +226,17 @@ function updateSubtitlePreview(time = currentPlaybackTimeMs) {
   subtitlePreviewText.textContent = getSubtitlePage(caption, time, subtitleLayoutContext, canvasWidth * 0.86);
 }
 
-function updateSubtitlePlayhead(time = currentPlaybackTimeMs, durationOverride = null) {
-  const duration = durationOverride === null ? getSubtitleTimelineDuration() : Math.max(1000, durationOverride);
-  subtitleTimelinePlayhead.style.left = `${Math.max(0, Math.min(100, time / duration * 100))}%`;
+function updatePlaybackSpeedWarning(subtitles = currentScene().subtitles) {
+  const warningVisible = playbackRate !== 1 && subtitles.length > 0;
+  statusBarMessage.textContent = warningVisible
+    ? 'Velocidad distinta de 1×: audio de subtítulos desactivado; texto activo.'
+    : 'Listo';
+  statusBar.classList.toggle('has-playback-warning', warningVisible);
 }
 
-function updateSubtitlePlaybackTime(time, duration = null) {
+function updateSubtitlePlaybackTime(time) {
   currentPlaybackTimeMs = Math.max(0, Number(time) || 0);
   updateSubtitlePreview(currentPlaybackTimeMs);
-  updateSubtitlePlayhead(currentPlaybackTimeMs, duration);
   if (!activeScene?.running) return;
   const dueCaptions = currentScene().subtitles
     .filter(subtitle => subtitle.speech && subtitle.text.trim() && currentPlaybackTimeMs >= subtitle.startMs
@@ -243,7 +246,7 @@ function updateSubtitlePlaybackTime(time, duration = null) {
   if (dueCaptions.length) {
     const caption = dueCaptions[0];
     startedSpeechCaptionIds.add(caption.id);
-    playSpeechSubtitle(caption);
+    if (playbackRate === 1) playSpeechSubtitle(caption);
   }
 }
 
@@ -298,7 +301,6 @@ function playSpeechSubtitle(subtitle) {
       renderSubtitleEditor();
       renderSubtitleTimeline();
       updateSubtitlePreview(currentPlaybackTimeMs);
-      updateSubtitlePlayhead();
       subtitleStatus.textContent = `Duración medida: ${formatSubtitleTime(measuredDuration)} s.`;
     }
     updateSubtitlePreview(currentPlaybackTimeMs);
@@ -335,11 +337,12 @@ function cancelSpeechPlayback() {
 function renderSubtitleEditor() {
   const subtitles = currentScene().subtitles;
   subtitleCount.textContent = String(subtitles.length);
+  updatePlaybackSpeedWarning(subtitles);
   subtitleList.replaceChildren();
   if (!subtitles.length) {
     const empty = document.createElement('p');
     empty.className = 'subtitle-empty';
-    empty.textContent = 'Todavía no hay frases. Añade una desde la línea de tiempo o el cabezal.';
+    empty.textContent = 'Todavía no hay frases. Haz clic derecho en el timeline principal o añade desde el cabezal.';
     subtitleList.appendChild(empty);
     return;
   }
@@ -413,7 +416,7 @@ function renderSubtitleEditor() {
         ? 'La marca muestra una estimación; pulsa «Probar voz» para medirla y habilitar la exportación.'
         : `Duración hablada: ${formatSubtitleTime(subtitle.measuredDurationMs)} s`;
     } else {
-      durationStatus.textContent = 'Arrastra la marca para mover este tramo.';
+      durationStatus.textContent = 'Ajusta el inicio y el fin para definir este tramo.';
     }
 
     const actions = document.createElement('div');
@@ -435,26 +438,17 @@ function renderSubtitleEditor() {
 function renderSubtitleTimeline(scene = activeScene) {
   const subtitles = currentScene().subtitles;
   const duration = getSubtitleTimelineDuration(scene);
-  subtitleTimelineMarkers.replaceChildren();
-  subtitleTimelineDuration.textContent = formatTime(duration);
-  subtitles.forEach((subtitle, index) => {
-    const marker = document.createElement('button');
-    marker.type = 'button';
-    marker.className = `subtitle-marker${subtitle.speech ? ' has-speech' : ''}${subtitle.speech && subtitle.measuredDurationMs === null ? ' is-unmeasured' : ''}`;
-    marker.dataset.subtitleId = subtitle.id;
+  timelineSubtitleMarkers.replaceChildren();
+  subtitles.forEach(subtitle => {
+    const marker = document.createElement('span');
+    marker.className = `timeline-subtitle-marker${subtitle.speech ? ' has-speech' : ''}${subtitle.speech && subtitle.measuredDurationMs === null ? ' is-unmeasured' : ''}`;
     marker.style.left = `${Math.max(0, Math.min(99, subtitle.startMs / duration * 100))}%`;
     const visibleDuration = subtitleTimelineDurationMs(subtitle);
     marker.style.width = visibleDuration === null
       ? '4px'
       : `${Math.max(1.5, Math.min(100, visibleDuration / duration * 100))}%`;
-    const durationHint = visibleDuration === null
-      ? ''
-      : ` · duración ${formatSubtitleTime(visibleDuration)} s${subtitle.speech && subtitle.measuredDurationMs === null ? ' (aproximada)' : ''}`;
-    marker.title = `${index + 1}. ${subtitle.text || 'Subtítulo sin texto'} · ${formatSubtitleTime(subtitle.startMs)} s${durationHint}`;
-    marker.setAttribute('aria-label', `Mover inicio del subtítulo ${index + 1}${durationHint}`);
-    subtitleTimelineMarkers.appendChild(marker);
+    timelineSubtitleMarkers.appendChild(marker);
   });
-  updateSubtitlePlayhead(currentPlaybackTimeMs, duration);
 }
 
 function renderSubtitleControls(scene = activeScene) {
@@ -600,6 +594,15 @@ function hideTimelineHoverTime() {
 subtitleSidebarToggle.addEventListener('click', () => setSubtitleSidebarExpanded(true));
 subtitleSidebarCollapse.addEventListener('click', () => setSubtitleSidebarExpanded(false));
 addSubtitleButton.addEventListener('click', () => createSubtitle(currentPlaybackTimeMs));
+playbackSpeedSelect.addEventListener('change', () => {
+  const nextRate = Number(playbackSpeedSelect.value);
+  if (!Number.isFinite(nextRate) || nextRate <= 0) throw new Error('La velocidad de reproducción no es válida.');
+  playbackRate = nextRate;
+  if (activeScene) activeScene.playbackRate = playbackRate;
+  if (playbackRate !== 1 && activeSpeechCaptionId) cancelSpeechPlayback();
+  updatePlaybackSpeedWarning();
+  updateSubtitlePreview(currentPlaybackTimeMs);
+});
 
 [subtitleBackgroundColorInput, subtitleFontFamilyInput, subtitleTextColorInput, subtitleFontSizeInput]
   .forEach(input => input.addEventListener('change', updateSubtitleStyleFromControls));
@@ -686,6 +689,10 @@ subtitleList.addEventListener('click', event => {
     syncSceneDuration();
     renderSubtitleControls();
   } else if (button.dataset.action === 'preview') {
+    if (activeScene?.running && playbackRate !== 1) {
+      subtitleStatus.textContent = 'La voz está desactivada durante la reproducción a velocidad distinta de 1×.';
+      return;
+    }
     if (!subtitle.text.trim()) {
       subtitleStatus.textContent = 'Escribe el texto antes de probar la voz.';
       return;
@@ -695,39 +702,21 @@ subtitleList.addEventListener('click', event => {
   }
 });
 
-subtitleTimelineTrack.addEventListener('pointerdown', event => {
-  const marker = event.target.closest('.subtitle-marker');
-  const rect = subtitleTimelineTrack.getBoundingClientRect();
-  const duration = getSubtitleTimelineDuration();
-  if (!marker) {
-    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-    const time = ratio * duration;
-    createSubtitle(time);
-    if (activeScene) {
-      activeScene.seek(time);
-      updateTimeline(activeScene.duration ? time / activeScene.duration : 0, time, activeScene.duration);
-    }
-    return;
-  }
-  const subtitle = currentScene().subtitles.find(item => item.id === marker.dataset.subtitleId);
-  if (!subtitle) return;
+timelineTrack.addEventListener('contextmenu', event => {
   event.preventDefault();
-  const initialX = event.clientX;
-  const initialStart = subtitle.startMs;
-  let moved = false;
-  const move = moveEvent => {
-    const delta = (moveEvent.clientX - initialX) / rect.width * duration;
-    if (Math.abs(delta) > 1) moved = true;
-    if (moved) setSubtitleStart(subtitle, initialStart + delta);
-  };
-  const stop = () => {
-    window.removeEventListener('pointermove', move);
-    window.removeEventListener('pointerup', stop);
-    window.removeEventListener('pointercancel', stop);
-  };
-  window.addEventListener('pointermove', move);
-  window.addEventListener('pointerup', stop, { once: true });
-  window.addEventListener('pointercancel', stop, { once: true });
+  if (!activeScene) activeScene = runScene();
+  if (!activeScene) return;
+  const bounds = timelineSlider.getBoundingClientRect();
+  if (!bounds.width) return;
+  const ratio = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+  const time = ratio * Math.max(activeScene.duration, getSubtitleTimelineDuration(activeScene));
+  setSubtitleSidebarExpanded(true);
+  cancelSpeechPlayback();
+  startedSpeechCaptionIds.clear();
+  createSubtitle(time);
+  syncSceneDuration(activeScene, true);
+  activeScene.seek(time);
+  updateTimeline(activeScene.duration ? time / activeScene.duration : 0, time, activeScene.duration);
 });
 
 timelineSlider.addEventListener('pointermove', updateTimelineHoverTime);

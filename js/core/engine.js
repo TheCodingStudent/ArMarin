@@ -369,7 +369,7 @@
   }
 
   class Scene {
-    constructor(svg) { const viewBox = svg.viewBox.baseVal; this.svg = svg; this.width = viewBox.width; this.height = viewBox.height; this.animations = []; this.shapes = []; this.groups = []; this.duration = 0; this.currentTime = 0; this.running = false; this.paused = false; this.rafId = null; this.lastFrame = 0; this.onUpdate = null; this.onDone = null; this.timelineCursor = 0; this.arrowMarkerId = `arrow-${Math.random().toString(36).slice(2)}`; this.createDefs(); }
+    constructor(svg) { const viewBox = svg.viewBox.baseVal; this.svg = svg; this.width = viewBox.width; this.height = viewBox.height; this.animations = []; this.shapes = []; this.groups = []; this.duration = 0; this.currentTime = 0; this.playbackRate = 1; this.running = false; this.paused = false; this.rafId = null; this.lastFrame = 0; this.onUpdate = null; this.onDone = null; this.timelineCursor = 0; this.arrowMarkerId = `arrow-${Math.random().toString(36).slice(2)}`; this.createDefs(); }
     createDefs() { const defs = svgElement('defs'); const marker = svgElement('marker'); marker.setAttribute('id', this.arrowMarkerId); marker.setAttribute('markerWidth', 8); marker.setAttribute('markerHeight', 8); marker.setAttribute('refX', 7); marker.setAttribute('refY', 3); marker.setAttribute('orient', 'auto'); const path = svgElement('path'); path.setAttribute('d', 'M0,0 L0,6 L7,3 z'); path.setAttribute('fill', '#182321'); marker.appendChild(path); defs.appendChild(marker); this.svg.appendChild(defs); }
     reset() { if (this.rafId) cancelAnimationFrame(this.rafId); this.svg.replaceChildren(); this.createDefs(); this.animations = []; this.shapes = []; this.groups = []; this.duration = 0; this.currentTime = 0; this.running = false; this.paused = false; this.timelineCursor = 0; }
     add(type, props) { return new Shape(this, type, props); }
@@ -384,7 +384,7 @@
     }
     resetTraces() { this.shapes.forEach(shape => { if (shape.type === 'trace') shape.clearTrace(); }); }
     play(onUpdate, onDone) { if (!this.duration) { if (onDone) onDone(); return; } if (onUpdate) this.onUpdate = onUpdate; if (onDone) this.onDone = onDone; if (this.currentTime >= this.duration) this.seek(0); this.running = true; this.paused = false; this.lastFrame = performance.now(); this.tick(); }
-    tick() { if (!this.running) return; const now = performance.now(); this.currentTime += now - this.lastFrame; this.lastFrame = now; this.renderAt(this.currentTime); if (this.currentTime >= this.duration) { this.running = false; this.paused = false; this.renderAt(this.duration); if (this.onDone) this.onDone(); return; } this.rafId = requestAnimationFrame(() => this.tick()); }
+    tick() { if (!this.running) return; const now = performance.now(); this.currentTime += (now - this.lastFrame) * this.playbackRate; this.lastFrame = now; this.renderAt(this.currentTime); if (this.currentTime >= this.duration) { this.running = false; this.paused = false; this.renderAt(this.duration); if (this.onDone) this.onDone(); return; } this.rafId = requestAnimationFrame(() => this.tick()); }
     pause() { if (!this.running) return; this.running = false; this.paused = true; if (this.rafId) cancelAnimationFrame(this.rafId); }
     resume() { if (!this.paused || this.currentTime >= this.duration) return this.play(); this.running = true; this.paused = false; this.lastFrame = performance.now(); this.tick(); }
     seek(time) { this.renderAt(Number(time) || 0); if (this.running) this.lastFrame = performance.now(); }

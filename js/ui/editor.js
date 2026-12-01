@@ -19,6 +19,7 @@ function validateSyntax() {
 
 function runScene() {
   const scene = new AnimationScene(stage);
+  scene.playbackRate = playbackRate;
   const draw = makeDraw(scene);
   scene.reset();
   try {
@@ -44,7 +45,7 @@ function formatTime(milliseconds) {
 function updateTimeline(progress, current, duration) {
   timelineSlider.value = Math.round(progress * 1000);
   timelineTime.textContent = `${formatTime(current)} / ${formatTime(duration)}`;
-  updateSubtitlePlaybackTime(current, duration);
+  updateSubtitlePlaybackTime(current);
 }
 
 function setPlaybackUI(isPlaying) {
@@ -71,10 +72,11 @@ function play() {
     return;
   }
   if (activeScene.paused) {
+    if (playbackRate !== 1) cancelSpeechPlayback();
     syncSceneDuration(activeScene, true);
     renderSubtitleTimeline();
     activeScene.play((progress, current, duration) => { updateTimeline(progress, current, duration); }, () => finishPlayback(activeScene));
-    if (window.speechSynthesis) window.speechSynthesis.resume();
+    if (window.speechSynthesis && playbackRate === 1) window.speechSynthesis.resume();
     setPlaybackUI(true);
     status.textContent = 'La escena está en movimiento';
     return;
@@ -114,6 +116,7 @@ editor.addEventListener('input', () => {
   const valid = validateSyntax();
   updateLineNumbers();
   status.textContent = valid ? 'Cambios sin reproducir' : 'Corrige el código para reproducir';
+  if (!findReplacePanel.hidden) updateFindResultCount();
 });
 editor.addEventListener('mousemove', updateCodeTooltip);
 editor.addEventListener('mouseleave', hideCodeTooltip);
@@ -147,19 +150,6 @@ previewScaleSelect?.addEventListener('change', () => {
 stage?.addEventListener('pointerleave', resetCoordinateLabel);
 stage?.addEventListener('pointercancel', resetCoordinateLabel);
 editor.addEventListener('scroll', hideCodeTooltip);
-sceneNameEditor.addEventListener('input', () => {
-  const scene = currentScene();
-  scene.name = normalizeSceneName(sceneNameEditor.value);
-  sceneBreadcrumb.textContent = scene.name;
-  const item = sceneList.querySelector(`.scene-item[data-scene-index="${activeSceneIndex}"]`);
-  item?.querySelector('.scene-name-label')?.replaceChildren(document.createTextNode(scene.name));
-  const select = item?.querySelector('.scene-select');
-  if (select) {
-    select.title = scene.name;
-    select.setAttribute('aria-label', `Abrir ${scene.name}`);
-  }
-});
-sceneNameEditor.addEventListener('blur', () => { sceneNameEditor.value = currentScene().name; });
 editor.addEventListener('scroll', () => {
   syncEditorLayers();
 });
@@ -237,25 +227,322 @@ function showExamples() {
 
 function toggleFileMenu(force) {
   const open = typeof force === 'boolean' ? force : fileMenu.hasAttribute('hidden');
+  if (open) { toggleEditMenu(false); toggleViewMenu(false); }
   fileMenu.toggleAttribute('hidden', !open);
   fileMenuButton.setAttribute('aria-expanded', String(open));
 }
 
+function toggleEditMenu(force) {
+  const open = typeof force === 'boolean' ? force : editMenu.hasAttribute('hidden');
+  if (open) { toggleFileMenu(false); toggleViewMenu(false); }
+  editMenu.toggleAttribute('hidden', !open);
+  editMenuButton.setAttribute('aria-expanded', String(open));
+  if (open) updateEditCommands();
+}
+
 function toggleViewMenu(force) {
   const open = typeof force === 'boolean' ? force : viewMenu.hasAttribute('hidden');
+  if (open) { toggleFileMenu(false); toggleEditMenu(false); }
   viewMenu.toggleAttribute('hidden', !open);
   viewMenuButton.setAttribute('aria-expanded', String(open));
 }
 
+function closeMenus() {
+  toggleFileMenu(false);
+  toggleEditMenu(false);
+  toggleViewMenu(false);
+}
+
+function updateEditCommands() {
+  const hasSelection = editor.selectionStart !== editor.selectionEnd;
+  cutCode.disabled = !hasSelection;
+  copyCode.disabled = !hasSelection;
+}
+
+function focusCodeEditor() {
+  if (editorView.classList.contains('is-hidden')) showEditor();
+  if (workspace.classList.contains('hide-code')) {
+    workspace.classList.remove('hide-code');
+    toggleCode.checked = true;
+  }
+  if (workspace.classList.contains('code-collapsed')) setCodeCollapsed(false);
+  editor.focus();
+}
+
+function runHistoryCommand(command) {
+  toggleEditMenu(false);
+  focusCodeEditor();
+  if (!document.execCommand(command)) {
+    status.textContent = command === 'undo' ? 'No hay cambios para deshacer' : 'No hay cambios para rehacer';
+  }
+}
+
+function replaceEditorSelection(start, end, text) {
+  focusCodeEditor();
+  editor.setSelectionRange(start, end);
+  const command = text ? 'insertText' : 'delete';
+  const succeeded = command === 'insertText'
+    ? document.execCommand(command, false, text)
+    : document.execCommand(command);
+  if (!succeeded) {
+    const message = 'El navegador no pudo aplicar el cambio al código.';
+    status.textContent = message;
+    console.error(message);
+  }
+  return succeeded;
+}
+
+function reportClipboardError(action, error) {
+  const message = `No se pudo ${action} en el portapapeles. Revisa los permisos del navegador.`;
+  status.textContent = message;
+  console.error(message, error);
+}
+
+async function writeCodeClipboard(cut) {
+  const start = editor.selectionStart;
+  const end = editor.selectionEnd;
+  if (start === end) {
+    status.textContent = `Selecciona texto para ${cut ? 'cortar' : 'copiar'}`;
+    return;
+  }
+
+  const originalValue = editor.value;
+  const selectedText = originalValue.slice(start, end);
+  if (!navigator.clipboard?.writeText) {
+    reportClipboardError(cut ? 'cortar' : 'copiar', new Error('Clipboard API no disponible'));
+    return;
+  }
+
+  let writePromise;
+  try {
+    writePromise = navigator.clipboard.writeText(selectedText);
+  } catch (error) {
+    reportClipboardError(cut ? 'cortar' : 'copiar', error);
+    return;
+  }
+  toggleEditMenu(false);
+
+  try {
+    await writePromise;
+  } catch (error) {
+    reportClipboardError(cut ? 'cortar' : 'copiar', error);
+    return;
+  }
+
+  if (cut && editor.value !== originalValue) {
+    status.textContent = 'El código cambió antes de cortar; el texto copiado se conservó.';
+    return;
+  }
+
+  if (cut) {
+    if (!replaceEditorSelection(start, end, '')) return;
+    status.textContent = 'Texto cortado';
+  } else {
+    focusCodeEditor();
+    editor.setSelectionRange(start, end);
+    status.textContent = 'Texto copiado';
+  }
+}
+
+async function pasteCodeFromClipboard() {
+  const start = editor.selectionStart;
+  const end = editor.selectionEnd;
+  const originalValue = editor.value;
+  if (!navigator.clipboard?.readText) {
+    reportClipboardError('pegar', new Error('Clipboard API no disponible'));
+    return;
+  }
+
+  let readPromise;
+  try {
+    readPromise = navigator.clipboard.readText();
+  } catch (error) {
+    reportClipboardError('pegar', error);
+    return;
+  }
+  toggleEditMenu(false);
+
+  let text;
+  try {
+    text = await readPromise;
+  } catch (error) {
+    reportClipboardError('pegar', error);
+    return;
+  }
+
+  if (editor.value !== originalValue) {
+    status.textContent = 'El código cambió antes de pegar; no se modificó.';
+    return;
+  }
+
+  if (!replaceEditorSelection(start, end, text)) return;
+  status.textContent = 'Texto pegado';
+}
+
+function findMatchPositions() {
+  return searchMatchPositions(editor.value, codeFindInput.value);
+}
+
+function updateFindResultCount() {
+  const query = codeFindInput.value;
+  const matches = findMatchPositions();
+  if (!query) {
+    findResultCount.textContent = '0 resultados';
+  } else if (!matches.length) {
+    findResultCount.textContent = 'Sin resultados';
+  } else {
+    const activeIndex = matches.findIndex(index =>
+      index === editor.selectionStart && editor.selectionEnd === index + query.length
+    );
+    findResultCount.textContent = activeIndex >= 0
+      ? `${activeIndex + 1} de ${matches.length}`
+      : `${matches.length} resultados`;
+  }
+  return matches;
+}
+
+function findNextMatch(direction = 1) {
+  const matches = updateFindResultCount();
+  if (!codeFindInput.value || !matches.length) {
+    updateLineNumbers();
+    return false;
+  }
+
+  const cursor = direction > 0 ? editor.selectionEnd : editor.selectionStart;
+  let matchIndex = direction > 0
+    ? matches.findIndex(index => index >= cursor)
+    : -1;
+  if (direction < 0) {
+    for (let index = matches.length - 1; index >= 0; index -= 1) {
+      if (matches[index] < cursor) {
+        matchIndex = index;
+        break;
+      }
+    }
+  }
+  if (matchIndex < 0) matchIndex = direction > 0 ? 0 : matches.length - 1;
+
+  const start = matches[matchIndex];
+  editor.setSelectionRange(start, start + codeFindInput.value.length);
+  updateFindResultCount();
+  updateLineNumbers();
+  return true;
+}
+
+function openFindReplace(showReplace) {
+  closeMenus();
+  if (editorView.classList.contains('is-hidden')) showEditor();
+  if (workspace.classList.contains('hide-code')) {
+    workspace.classList.remove('hide-code');
+    toggleCode.checked = true;
+  }
+  if (workspace.classList.contains('code-collapsed')) setCodeCollapsed(false);
+
+  const selection = editor.value.slice(editor.selectionStart, editor.selectionEnd);
+  if (selection && !/[\r\n]/.test(selection)) codeFindInput.value = selection;
+  findReplacePanel.hidden = false;
+  replaceRow.hidden = !showReplace;
+  codeFindInput.focus();
+  codeFindInput.select();
+  updateFindResultCount();
+  if (codeFindInput.value) findNextMatch(1);
+  else updateLineNumbers();
+}
+
+function closeFindReplace() {
+  findReplacePanel.hidden = true;
+  updateLineNumbers();
+  editor.focus();
+}
+
+function replaceCurrentMatch() {
+  const query = codeFindInput.value;
+  if (!query) {
+    findResultCount.textContent = 'Escribe texto para buscar';
+    return;
+  }
+
+  if (editor.value.slice(editor.selectionStart, editor.selectionEnd).toLowerCase() !== query.toLowerCase()) {
+    if (!findNextMatch(1)) return;
+  }
+  const start = editor.selectionStart;
+  const end = editor.selectionEnd;
+  if (!replaceEditorSelection(start, end, codeReplaceInput.value)) return;
+  findNextMatch(1);
+}
+
+function replaceAllMatches() {
+  const query = codeFindInput.value;
+  if (!query) {
+    findResultCount.textContent = 'Escribe texto para buscar';
+    return;
+  }
+
+  const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const expression = new RegExp(escapedQuery, 'gi');
+  const matches = editor.value.match(expression);
+  if (!matches) {
+    findResultCount.textContent = 'Sin resultados';
+    return;
+  }
+
+  const updatedValue = editor.value.replace(expression, () => codeReplaceInput.value);
+  if (updatedValue !== editor.value && !replaceEditorSelection(0, editor.value.length, updatedValue)) return;
+  findResultCount.textContent = `${matches.length} reemplazos`;
+}
+
 fileMenuButton.addEventListener('click', event => { event.stopPropagation(); toggleFileMenu(); });
+editMenuButton.addEventListener('click', event => { event.stopPropagation(); toggleEditMenu(); });
 viewMenuButton.addEventListener('click', event => { event.stopPropagation(); toggleViewMenu(); });
 document.addEventListener('click', event => {
-  if (!event.target.closest('.menu-group')) { toggleFileMenu(false); toggleViewMenu(false); }
+  if (!event.target.closest('.menu-group')) closeMenus();
 });
-document.addEventListener('keydown', event => { if (event.key === 'Escape') { toggleFileMenu(false); toggleViewMenu(false); } });
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    closeMenus();
+    if (!findReplacePanel.hidden) closeFindReplace();
+    return;
+  }
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || editorView.classList.contains('is-hidden')) return;
+  const key = event.key.toLowerCase();
+  if (key === 'f' || key === 'h') {
+    event.preventDefault();
+    openFindReplace(key === 'h');
+  }
+});
+
+undoCode.addEventListener('click', () => runHistoryCommand('undo'));
+redoCode.addEventListener('click', () => runHistoryCommand('redo'));
+cutCode.addEventListener('click', () => writeCodeClipboard(true));
+copyCode.addEventListener('click', () => writeCodeClipboard(false));
+pasteCode.addEventListener('click', pasteCodeFromClipboard);
+findCode.addEventListener('click', () => openFindReplace(false));
+replaceCode.addEventListener('click', () => openFindReplace(true));
+findPrevious.addEventListener('click', () => findNextMatch(-1));
+findNext.addEventListener('click', () => findNextMatch(1));
+findClose.addEventListener('click', closeFindReplace);
+replaceCurrent.addEventListener('click', replaceCurrentMatch);
+replaceAll.addEventListener('click', replaceAllMatches);
+codeFindInput.addEventListener('input', () => findNextMatch(1));
+codeFindInput.addEventListener('keydown', event => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    findNextMatch(event.shiftKey ? -1 : 1);
+  }
+});
+codeReplaceInput.addEventListener('keydown', event => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    replaceCurrentMatch();
+  }
+});
+editor.addEventListener('select', updateEditCommands);
+editor.addEventListener('keyup', updateEditCommands);
+editor.addEventListener('mouseup', updateEditCommands);
 
 newCode.addEventListener('click', () => {
   scenes[activeSceneIndex].code = editor.value;
+  saveEditorView(scenes[activeSceneIndex]);
   cancelSpeechPlayback();
   startedSpeechCaptionIds.clear();
   if (activeScene?.running) activeScene.pause();
@@ -271,22 +558,11 @@ newCode.addEventListener('click', () => {
   updateLineNumbers();
   validateSyntax();
   activeScene = runScene();
+  restoreEditorView();
   status.textContent = 'Escena nueva';
   toggleFileMenu(false);
-  editor.focus();
 });
 
-function saveCodeToFile() {
-  const blob = new Blob([editor.value], { type: 'text/javascript;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${safeFileName(currentScene().name)}.js`;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
-saveCode.addEventListener('click', saveCodeToFile);
 uploadCode.addEventListener('click', () => codeFile.click());
 codeFile.addEventListener('change', event => {
   const file = event.target.files?.[0];
@@ -381,8 +657,10 @@ function resizeSidebar(event) {
   const bounds = workspace.getBoundingClientRect();
   const codeStart = editorPanel.getBoundingClientRect().left;
   const minimum = 320;
-  const subtitleWidth = parseFloat(getComputedStyle(workspace).getPropertyValue('--subtitle-column')) || 50;
-  const maximum = Math.max(minimum, Math.min(900, bounds.width - 172 - 16 - subtitleWidth - 232));
+  const subtitleWidth = workspace.classList.contains('subtitles-expanded')
+    ? document.querySelector('#subtitleSidebar').getBoundingClientRect().width
+    : parseFloat(getComputedStyle(workspace).getPropertyValue('--subtitle-column')) || 54;
+  const maximum = Math.max(minimum, Math.min(900, bounds.width - 38 - subtitleWidth - 320));
   const width = Math.max(minimum, Math.min(maximum, event.clientX - codeStart));
   workspace.style.setProperty('--code-column', `${width}px`);
 }
@@ -403,13 +681,14 @@ sidebarResizer.addEventListener('pointerdown', event => {
   window.addEventListener('pointercancel', stop, { once: true });
 });
 
-function setBarsCollapsed(collapsed) {
-  workspace.classList.toggle('bars-collapsed', collapsed);
+function setCodeCollapsed(collapsed) {
+  workspace.classList.toggle('code-collapsed', collapsed);
   codeCollapse.textContent = collapsed ? '›' : '‹';
-  codeCollapse.setAttribute('aria-label', collapsed ? 'Expandir barras de escenas y código' : 'Colapsar barras de escenas y código');
+  const label = collapsed ? 'Expandir editor de código' : 'Colapsar editor de código';
+  codeCollapse.setAttribute('aria-label', label);
+  codeCollapse.title = label;
 }
-codeCollapse.addEventListener('click', () => setBarsCollapsed(!workspace.classList.contains('bars-collapsed')));
-toggleScenes.addEventListener('change', () => workspace.classList.toggle('hide-scenes', !toggleScenes.checked));
+codeCollapse.addEventListener('click', () => setCodeCollapsed(!workspace.classList.contains('code-collapsed')));
 toggleCode.addEventListener('change', () => workspace.classList.toggle('hide-code', !toggleCode.checked));
 toggleWrap.addEventListener('change', () => {
   workspace.classList.toggle('wrap-text', toggleWrap.checked);

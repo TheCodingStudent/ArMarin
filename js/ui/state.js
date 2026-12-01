@@ -9,6 +9,10 @@ const timelineSlider = document.querySelector('#timelineSlider');
 const timelineTrack = document.querySelector('.timeline-track');
 const timelineHoverTime = document.querySelector('#timelineHoverTime');
 const timelineTime = document.querySelector('#timelineTime');
+const timelineSubtitleMarkers = document.querySelector('#timelineSubtitleMarkers');
+const playbackSpeedSelect = document.querySelector('#playbackSpeed');
+const statusBar = document.querySelector('#statusBar');
+const statusBarMessage = document.querySelector('#statusBarMessage');
 const subtitleSidebar = document.querySelector('#subtitleSidebar');
 const subtitleSidebarToggle = document.querySelector('#subtitleSidebarToggle');
 const subtitleSidebarCollapse = document.querySelector('#subtitleSidebarCollapse');
@@ -17,10 +21,6 @@ const subtitleVoiceStatus = document.querySelector('#subtitleVoiceStatus');
 const subtitleStatus = document.querySelector('#subtitleStatus');
 const subtitleCount = document.querySelector('#subtitleCount');
 const addSubtitleButton = document.querySelector('#addSubtitle');
-const subtitleTimelineTrack = document.querySelector('#subtitleTimelineTrack');
-const subtitleTimelineMarkers = document.querySelector('#subtitleTimelineMarkers');
-const subtitleTimelinePlayhead = document.querySelector('#subtitleTimelinePlayhead');
-const subtitleTimelineDuration = document.querySelector('#subtitleTimelineDuration');
 const subtitleList = document.querySelector('#subtitleList');
 const subtitlePreview = document.querySelector('#subtitlePreview');
 const subtitlePreviewText = document.querySelector('#subtitlePreviewText');
@@ -42,7 +42,6 @@ const homeButton = document.querySelector('#homeButton');
 const backToEditor = document.querySelector('#backToEditor');
 const syntaxStatus = document.querySelector('#syntaxStatus');
 const workspace = document.querySelector('#editorView');
-const saveCode = document.querySelector('#saveCode');
 const uploadCode = document.querySelector('#uploadCode');
 const codeFile = document.querySelector('#codeFile');
 const saveProject = document.querySelector('#saveProject');
@@ -50,17 +49,32 @@ const uploadProject = document.querySelector('#uploadProject');
 const projectFile = document.querySelector('#projectFile');
 const sidebarResizer = document.querySelector('#sidebarResizer');
 const sceneList = document.querySelector('#sceneList');
-const sceneCount = document.querySelector('.scene-count');
-const sceneNameEditor = document.querySelector('#sceneNameEditor');
-const sceneBreadcrumb = document.querySelector('#sceneBreadcrumb');
 const codeCollapse = document.querySelector('#codeCollapse');
 const fileMenuButton = document.querySelector('#fileMenuButton');
 const fileMenu = document.querySelector('#fileMenu');
+const editMenuButton = document.querySelector('#editMenuButton');
+const editMenu = document.querySelector('#editMenu');
 const newCode = document.querySelector('#newCode');
 const editorPanel = document.querySelector('.editor-panel');
 const viewMenuButton = document.querySelector('#viewMenuButton');
 const viewMenu = document.querySelector('#viewMenu');
-const toggleScenes = document.querySelector('#toggleScenes');
+const undoCode = document.querySelector('#undoCode');
+const redoCode = document.querySelector('#redoCode');
+const cutCode = document.querySelector('#cutCode');
+const copyCode = document.querySelector('#copyCode');
+const pasteCode = document.querySelector('#pasteCode');
+const findCode = document.querySelector('#findCode');
+const replaceCode = document.querySelector('#replaceCode');
+const findReplacePanel = document.querySelector('#findReplacePanel');
+const codeFindInput = document.querySelector('#codeFindInput');
+const findResultCount = document.querySelector('#findResultCount');
+const findPrevious = document.querySelector('#findPrevious');
+const findNext = document.querySelector('#findNext');
+const findClose = document.querySelector('#findClose');
+const replaceRow = document.querySelector('#replaceRow');
+const codeReplaceInput = document.querySelector('#codeReplaceInput');
+const replaceCurrent = document.querySelector('#replaceCurrent');
+const replaceAll = document.querySelector('#replaceAll');
 const toggleCode = document.querySelector('#toggleCode');
 const toggleWrap = document.querySelector('#toggleWrap');
 const stageViewport = document.querySelector('#stageViewport');
@@ -172,6 +186,7 @@ draw.wait(20000);`;
 
 const scenes = [{ id: 1, name: 'escena', code: example, subtitles: [] }];
 let activeSceneIndex = 0;
+let playbackRate = 1;
 let nextSceneId = 2;
 editor.value = scenes[activeSceneIndex].code;
 let activeScene = null;
@@ -181,20 +196,100 @@ function escapeHtml(value) {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-function highlightCode(value) {
-  const tokenPattern = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:const|let|var|new|return|true|false|null|undefined)\b|\b(?:draw|circle|dot|rect|line|polygon|polyline|arc|arrow|path|trace|axes|functionGraph|FunctionGraph|background|text|tex|group|animate|Create|AddAt|DrawLine|FillIn|CreateFillIn|WriteTex|Bezier|moveTo|shift|scaleTo|rotate|setColor|addUpdater)\b|\b\d+(?:\.\d+)?\b|\b(?:x|y|x1|y1|x2|y2|radius|borderRadius|width|height|fill|border|borderWidth|borderStyle|gridColor|majorGridColor|minorGridColor|axisColor|axisWidth|majorStep|minorStep|xMajorStep|yMajorStep|xMinorStep|yMinorStep|opacity|scale|rotation|duration|delay|easing|fontSize|anchor|points|startAngle|endAngle|xRange|yRange|samples|d|source|reveal|fillOpacity)\b/g;
-  const highlightLine = line => escapeHtml(line).replace(tokenPattern, token => {
-    if (token.startsWith('//') || token.startsWith('/*')) return `<span class="comment">${token}</span>`;
+function searchMatchPositions(value, query) {
+  const normalizedQuery = query.toLowerCase();
+  if (!normalizedQuery) return [];
+
+  const source = value.toLowerCase();
+  const matches = [];
+  let index = source.indexOf(normalizedQuery);
+  while (index >= 0) {
+    matches.push(index);
+    index = source.indexOf(normalizedQuery, index + normalizedQuery.length);
+  }
+  return matches;
+}
+
+function highlightSearchText(value, offset, matches, queryLength, activeMatchStart) {
+  if (!queryLength || !matches.length) return escapeHtml(value);
+
+  let html = '';
+  let cursor = 0;
+  let low = 0;
+  let high = matches.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (matches[middle] + queryLength <= offset) low = middle + 1;
+    else high = middle;
+  }
+  for (let index = low; index < matches.length; index += 1) {
+    const matchStart = matches[index];
+    if (matchStart >= offset + value.length) break;
+    const start = Math.max(0, matchStart - offset);
+    const end = Math.min(value.length, matchStart + queryLength - offset);
+    if (end <= cursor || start >= value.length) continue;
+    if (start > cursor) html += escapeHtml(value.slice(cursor, start));
+    const segmentStart = Math.max(cursor, start);
+    const currentClass = matchStart === activeMatchStart ? ' is-current' : '';
+    html += `<mark class="search-match${currentClass}">${escapeHtml(value.slice(segmentStart, end))}</mark>`;
+    cursor = end;
+  }
+  return html + escapeHtml(value.slice(cursor));
+}
+
+function getColorTokenForeground(color) {
+  const hex = color.slice(1);
+  const normalizedHex = hex.length === 3
+    ? [...hex].map(channel => channel + channel).join('')
+    : hex;
+  const channels = [0, 2, 4].map(index => parseInt(normalizedHex.slice(index, index + 2), 16) / 255);
+  const luminance = channels
+    .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+  const blackContrast = (luminance + 0.05) / 0.05;
+  const whiteContrast = 1.05 / (luminance + 0.05);
+  return blackContrast >= whiteContrast ? '#000000' : '#ffffff';
+}
+
+function highlightCode(value, query, matches, activeMatchStart) {
+  const tokenPattern = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:const|let|var|new|return|if|else|for|while|do|switch|case|break|continue|throw|try|catch|finally|function|class|extends|import|from|export|default|async|await|yield|typeof|instanceof|in|of|delete|void|this|super|true|false|null|undefined|NaN|Infinity)\b|\b(?:draw|circle|dot|rect|line|polygon|polyline|arc|arrow|path|trace|axes|functionGraph|FunctionGraph|background|text|tex|group|animate|Create|AddAt|DrawLine|FillIn|CreateFillIn|WriteTex|Bezier|moveTo|shift|scaleTo|rotate|setColor|addUpdater)\b|\b\d+(?:\.\d+)?\b|\b(?:x|y|x1|y1|x2|y2|radius|borderRadius|width|height|fill|border|borderWidth|borderStyle|gridColor|majorGridColor|minorGridColor|axisColor|axisWidth|majorStep|minorStep|xMajorStep|yMajorStep|xMinorStep|yMinorStep|opacity|scale|rotation|duration|delay|easing|fontSize|anchor|points|startAngle|endAngle|xRange|yRange|samples|d|source|reveal|fillOpacity)\b|(?:===|!==|=>|==|!=|<=|>=|&&|\|\||\?\?|\*\*|\+\+|--|\+=|-=|\*=|\/=|[+\-*\/%=<>!])/g;
+  const highlightToken = (token, offset) => {
+    const content = highlightSearchText(token, offset, matches, query.length, activeMatchStart);
+    if (token.startsWith('//') || token.startsWith('/*')) return `<span class="comment">${content}</span>`;
     if (token.startsWith('"') || token.startsWith("'")) {
-      const color = token.match(/#[0-9a-fA-F]{3,6}\b/)?.[0];
-      return color ? `<span class="string color-token" style="--token-color:${color}">${token}</span>` : `<span class="string">${token}</span>`;
+      const color = token.match(/#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b/)?.[0];
+      const foreground = color ? getColorTokenForeground(color) : '';
+      return color
+        ? `<span class="string color-token" style="--token-color:${color};--token-foreground:${foreground}">${content}</span>`
+        : `<span class="string">${content}</span>`;
     }
-    if (/^\d/.test(token)) return `<span class="number">${token}</span>`;
-    if (/^(const|let|var|new|return|true|false|null|undefined)$/.test(token)) return `<span class="keyword">${token}</span>`;
-    if (/^(draw|circle|dot|rect|line|polygon|polyline|arc|arrow|path|trace|axes|functionGraph|FunctionGraph|background|text|tex|group|animate|Create|AddAt|DrawLine|FillIn|CreateFillIn|WriteTex|Bezier|moveTo|shift|scaleTo|rotate|setColor|addUpdater)$/.test(token)) return `<span class="function">${token}</span>`;
-    return `<span class="property">${token}</span>`;
-  });
-  return value.split('\n').map((line, index) => `<span class="${index + 1 === syntaxErrorLine ? 'syntax-error-line' : ''}">${highlightLine(line) || ' '}</span>`).join('\n');
+    if (/^(?:===|!==|=>|==|!=|<=|>=|&&|\|\||\?\?|\*\*|\+\+|--|\+=|-=|\*=|\/=|[+\-*\/%=<>!])$/.test(token)) return `<span class="operator">${content}</span>`;
+    if (/^\d/.test(token)) return `<span class="number">${content}</span>`;
+    if (/^(true|false|null|undefined|NaN|Infinity)$/.test(token)) return `<span class="literal">${content}</span>`;
+    if (/^(const|let|var)$/.test(token)) return `<span class="keyword">${content}</span>`;
+    if (/^(new|return|if|else|for|while|do|switch|case|break|continue|throw|try|catch|finally|function|class|extends|import|from|export|default|async|await|yield|typeof|instanceof|in|of|delete|void|this|super)$/.test(token)) return `<span class="keyword-control">${content}</span>`;
+    if (/^(draw|circle|dot|rect|line|polygon|polyline|arc|arrow|path|trace|axes|functionGraph|FunctionGraph|background|text|tex|group|animate|Create|AddAt|DrawLine|FillIn|CreateFillIn|WriteTex|Bezier|moveTo|shift|scaleTo|rotate|setColor|addUpdater)$/.test(token)) return `<span class="function">${content}</span>`;
+    return `<span class="property">${content}</span>`;
+  };
+  const highlightLine = (line, offset) => {
+    let html = '';
+    let cursor = 0;
+    tokenPattern.lastIndex = 0;
+    let match;
+    while ((match = tokenPattern.exec(line))) {
+      html += highlightSearchText(line.slice(cursor, match.index), offset + cursor, matches, query.length, activeMatchStart);
+      html += highlightToken(match[0], offset + match.index);
+      cursor = tokenPattern.lastIndex;
+    }
+    return html + highlightSearchText(line.slice(cursor), offset + cursor, matches, query.length, activeMatchStart);
+  };
+
+  let offset = 0;
+  return value.split('\n').map((line, index) => {
+    const content = highlightLine(line, offset);
+    offset += line.length + 1;
+    return `<span class="${index + 1 === syntaxErrorLine ? 'syntax-error-line' : ''}">${content || ' '}</span>`;
+  }).join('\n');
 }
 
 function syncEditorLayers() {
@@ -208,8 +303,14 @@ function syncEditorLayers() {
 
 function updateLineNumbers() {
   const count = editor.value.split('\n').length;
+  const searchQuery = findReplacePanel.hidden ? '' : codeFindInput.value;
+  const searchMatches = searchMatchPositions(editor.value, searchQuery);
+  const activeMatchStart = searchMatches.includes(editor.selectionStart)
+    && editor.selectionEnd === editor.selectionStart + searchQuery.length
+    ? editor.selectionStart
+    : -1;
   lineNumbers.innerHTML = Array.from({ length: count }, (_, index) => `<span class="${index + 1 === syntaxErrorLine ? 'line-number-error' : ''}">${index + 1}</span>`).join('\n');
-  codeHighlight.innerHTML = `${highlightCode(editor.value)}\n`;
+  codeHighlight.innerHTML = `${highlightCode(editor.value, searchQuery, searchMatches, activeMatchStart)}\n`;
   syncEditorLayers();
 }
 
@@ -357,39 +458,118 @@ function safeFileName(name) {
 }
 
 function updateSceneChrome() {
-  const scene = currentScene();
-  sceneCount.textContent = scenes.length;
-  sceneNameEditor.value = scene.name;
-  sceneBreadcrumb.textContent = scene.name;
   sceneList.querySelectorAll('.scene-item').forEach((item, index) => {
     const itemScene = scenes[index];
     const select = item.querySelector('.scene-select');
+    const deleteButton = item.querySelector('.scene-delete');
     const label = item.querySelector('.scene-name-label');
-    if (!itemScene || !select || !label) return;
+    if (!itemScene || !select || !deleteButton || !label) return;
     label.textContent = itemScene.name;
-    select.title = itemScene.name;
-    select.setAttribute('aria-label', `Abrir ${itemScene.name}`);
+    select.title = `${itemScene.name} · doble clic para renombrar`;
+    select.setAttribute('aria-label', `Abrir ${itemScene.name}; doble clic para renombrar`);
+    item.classList.toggle('is-active', index === activeSceneIndex);
+    select.setAttribute('aria-selected', String(index === activeSceneIndex));
+    select.setAttribute('aria-current', index === activeSceneIndex ? 'page' : 'false');
+    deleteButton.disabled = scenes.length <= 1;
+    deleteButton.title = scenes.length <= 1 ? 'No se puede eliminar la única escena' : `Eliminar ${itemScene.name}`;
+    deleteButton.setAttribute('aria-label', deleteButton.title);
   });
+}
+
+function saveEditorView(scene = currentScene()) {
+  scene.editorView = {
+    selectionStart: editor.selectionStart,
+    selectionEnd: editor.selectionEnd,
+    scrollTop: editor.scrollTop,
+    scrollLeft: editor.scrollLeft
+  };
+}
+
+function restoreEditorView(scene = currentScene()) {
+  const view = scene.editorView || {};
+  const selectionStart = Math.min(Number(view.selectionStart) || 0, editor.value.length);
+  const savedSelectionEnd = Number(view.selectionEnd);
+  const selectionEnd = Math.min(Number.isFinite(savedSelectionEnd) ? savedSelectionEnd : selectionStart, editor.value.length);
+  editor.focus({ preventScroll: true });
+  editor.setSelectionRange(selectionStart, selectionEnd);
+  updateLineNumbers();
+  editor.scrollTop = Number(view.scrollTop) || 0;
+  editor.scrollLeft = Number(view.scrollLeft) || 0;
+  syncEditorLayers();
+}
+
+function finishSceneRename(index, input, commit) {
+  if (!input.isConnected || input.dataset.editing !== 'true') return;
+  input.dataset.editing = 'false';
+  if (commit && scenes[index]) scenes[index].name = normalizeSceneName(input.value);
+  input.hidden = true;
+  const select = input.parentElement.querySelector('.scene-select');
+  select.hidden = false;
+  updateSceneChrome();
+  select.focus({ preventScroll: true });
+}
+
+function beginSceneRename(index, item) {
+  const input = item.querySelector('.scene-name-input');
+  const select = item.querySelector('.scene-select');
+  if (!input || !select || !scenes[index]) return;
+  input.value = scenes[index].name;
+  input.dataset.editing = 'true';
+  select.hidden = true;
+  input.hidden = false;
+  input.focus();
+  input.select();
 }
 
 function renderSceneList() {
   sceneList.innerHTML = scenes.map((scene, index) => `
     <div class="scene-item ${index === activeSceneIndex ? 'is-active' : ''}" data-scene-index="${index}">
-      <button class="scene-select" type="button" title="${escapeHtml(scene.name).replace(/"/g, '&quot;')}" aria-label="Abrir ${escapeHtml(scene.name).replace(/"/g, '&quot;')}" aria-current="${index === activeSceneIndex ? 'page' : 'false'}">
+      <button class="scene-select" type="button" role="tab" title="${escapeHtml(scene.name).replace(/"/g, '&quot;')}" aria-label="Abrir ${escapeHtml(scene.name).replace(/"/g, '&quot;')}" aria-selected="${index === activeSceneIndex}" aria-current="${index === activeSceneIndex ? 'page' : 'false'}">
         <span class="scene-icon">◇</span>
+        <span class="scene-name-label">${escapeHtml(scene.name)}</span>
       </button>
-      <span class="scene-name-label">${escapeHtml(scene.name)}</span>
+      <input class="scene-name-input" type="text" aria-label="Renombrar escena" hidden />
+      <button class="scene-delete" type="button" aria-label="Eliminar escena">×</button>
     </div>`).join('');
 
   sceneList.querySelectorAll('.scene-item').forEach(item => {
-    item.addEventListener('click', () => selectScene(Number(item.dataset.sceneIndex)));
+    const index = Number(item.dataset.sceneIndex);
+    const select = item.querySelector('.scene-select');
+    const renameInput = item.querySelector('.scene-name-input');
+    select.addEventListener('click', () => selectScene(index));
+    select.addEventListener('dblclick', event => {
+      event.preventDefault();
+      beginSceneRename(index, item);
+    });
+    select.addEventListener('keydown', event => {
+      if (event.key === 'F2') {
+        event.preventDefault();
+        beginSceneRename(index, item);
+      }
+    });
+    renameInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        finishSceneRename(index, renameInput, true);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        finishSceneRename(index, renameInput, false);
+      }
+    });
+    renameInput.addEventListener('blur', () => finishSceneRename(index, renameInput, true));
+    item.querySelector('.scene-delete').addEventListener('click', () => deleteScene(index));
+  });
+  sceneList.querySelectorAll('.scene-name-input').forEach((input, index) => {
+    input.value = scenes[index].name;
   });
   updateSceneChrome();
+  sceneList.querySelector('.scene-item.is-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 function selectScene(index) {
   if (!scenes[index] || index === activeSceneIndex) return;
   scenes[activeSceneIndex].code = editor.value;
+  saveEditorView(scenes[activeSceneIndex]);
   cancelSpeechPlayback();
   startedSpeechCaptionIds.clear();
   if (activeScene?.running) activeScene.pause();
@@ -399,11 +579,55 @@ function selectScene(index) {
   currentPlaybackTimeMs = 0;
   editor.value = currentScene().code;
   syntaxErrorLine = null;
-  renderSceneList();
+  updateSceneChrome();
   renderSubtitleControls();
   updateLineNumbers();
   validateSyntax();
   activeScene = runScene();
-  editor.focus();
+  restoreEditorView();
 }
+
+function deleteScene(index) {
+  if (scenes.length <= 1 || !scenes[index]) return;
+
+  scenes[activeSceneIndex].code = editor.value;
+  saveEditorView(scenes[activeSceneIndex]);
+  const deletingActiveScene = index === activeSceneIndex;
+  if (deletingActiveScene) {
+    cancelSpeechPlayback();
+    startedSpeechCaptionIds.clear();
+    if (activeScene?.running) activeScene.pause();
+    setPlaybackUI(false);
+    activeScene = null;
+  }
+
+  scenes.splice(index, 1);
+  if (index < activeSceneIndex) activeSceneIndex -= 1;
+  else if (deletingActiveScene) activeSceneIndex = Math.min(index, scenes.length - 1);
+
+  renderSceneList();
+  if (deletingActiveScene) {
+    currentPlaybackTimeMs = 0;
+    editor.value = currentScene().code;
+    syntaxErrorLine = null;
+    renderSubtitleControls();
+    updateLineNumbers();
+    validateSyntax();
+    activeScene = runScene();
+    restoreEditorView();
+  }
+  status.textContent = 'Escena eliminada';
+}
+
+sceneList.addEventListener('wheel', event => {
+  const maxScroll = sceneList.scrollWidth - sceneList.clientWidth;
+  if (maxScroll <= 0) return;
+  const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+  if (!delta) return;
+  const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? sceneList.clientWidth : 1;
+  const nextScrollLeft = Math.max(0, Math.min(maxScroll, sceneList.scrollLeft + delta * multiplier));
+  if (nextScrollLeft === sceneList.scrollLeft) return;
+  event.preventDefault();
+  sceneList.scrollLeft = nextScrollLeft;
+}, { passive: false });
 
