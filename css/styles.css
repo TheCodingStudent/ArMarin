@@ -568,6 +568,8 @@ h1 { color: #f3f6f2; font-size: 20px; letter-spacing: -.055em; }
   color: #f3f6f2;
   background: #273233;
 }
+.menu-bar a { display: block; padding: 7px 11px; color: #a8b5af; border-radius: 4px; font-size: 11px; text-decoration: none; }
+.menu-bar a:hover { color: #f3f6f2; background: #273233; }
 .menu-bar .menu-tab.is-active { box-shadow: inset 0 -2px var(--mint); }
 .menu-dropdown {
   color: var(--ink);
@@ -1186,6 +1188,20 @@ h1 { color: #f3f6f2; font-size: 20px; letter-spacing: -.055em; }
   background: rgba(243, 201, 107, .16);
   border-top-color: rgba(243, 201, 107, .36);
 }
+.status-bar.has-scene-warning {
+  color: #f3d994;
+  background: rgba(243, 201, 107, .16);
+  border-top-color: rgba(243, 201, 107, .36);
+}
+.status-bar-warning { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.primitive-debugger { position: relative; margin-left: 8px; color: var(--ink); }
+.primitive-debugger summary { cursor: pointer; list-style: none; white-space: nowrap; }
+.primitive-debugger summary::-webkit-details-marker { display: none; }
+.primitive-debugger summary::before { content: '▦ '; color: var(--muted); }
+.primitive-debugger-panel { position: absolute; z-index: 30; right: 0; bottom: 24px; display: grid; grid-template-columns: auto minmax(180px, 300px); gap: 8px; width: min(440px, 80vw); padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 30px #0005; }
+.primitive-debugger-panel label { align-self: center; color: var(--muted); }
+.primitive-debugger-panel select { min-width: 0; padding: 5px; color: var(--ink); background: var(--paper); border: 1px solid var(--line); }
+.primitive-debugger-panel pre { grid-column: 1 / -1; max-height: 45vh; margin: 0; overflow: auto; color: var(--ink); white-space: pre-wrap; font: 11px/1.5 'DM Mono', monospace; }
 .editor-panel {
   grid-column: 1;
   color: var(--ink);

@@ -2,6 +2,10 @@
 
 ArMarin permite crear figuras SVG y animarlas directamente desde el editor del navegador.
 
+## Páginas de la aplicación
+
+La aplicación separa sus vistas en tres páginas estáticas: `index.html` contiene el editor, `documentation.html` la guía visual interactiva y `examples.html` la biblioteca de escenas. Las tres comparten `css/styles.css` y enlazan entre sí; la guía carga `js/ui/docs.js` para construir el catálogo de primitivas. Desde la biblioteca, **Cargar en el editor** transfiere una vez el código de ejemplo mediante `localStorage`; si el almacenamiento está bloqueado, se puede descargar el archivo fuente desde `ejemplos/`.
+
 ## Dimensiones del canvas y coordenadas
 
 El canvas inicia en `1920 × 1080` y sus dimensiones se pueden cambiar junto al botón Exportar. Se admiten dimensiones enteras entre `320` y `7680` píxeles por lado. Las coordenadas de las figuras son píxeles del canvas; la vista previa y la exportación conservan su proporción.
@@ -529,7 +533,59 @@ Propiedades principales:
 - `gridColor`: atajo para definir el color de la cuadrícula mayor.
 
 Los valores se espacian según los pasos principales y se omiten algunos automáticamente si quedan demasiado juntos. La etiqueta numérica en el punto donde se cruzan los ejes se oculta.
-El sistema expone `axes.toCanvas(x, y)` para convertir coordenadas matemáticas a píxeles.
+El sistema expone dos conversiones inversas. `toCanvas(x, y)` recibe coordenadas matemáticas y devuelve un objeto `{ x, y }` en píxeles del canvas; `toCoords(px, py)` recibe píxeles y devuelve `{ x, y }` en coordenadas matemáticas. La coordenada Y crece hacia arriba en el plano matemático y hacia abajo en el canvas.
+
+```js
+const pixel = axes.toCanvas(2, 3);       // { x: ..., y: ... } en píxeles
+const coordinate = axes.toCoords(pixel.x, pixel.y); // { x: 2, y: 3 }
+```
+
+Las conversiones usan el centro, tamaño y rangos actuales de los ejes. Las dos coordenadas de entrada deben ser números finitos; los rangos deben ser pares crecientes y `width`/`height`, positivos. Los puntos fuera del rectángulo visible se extrapolan y no se recortan. `axes.point`, `axes.line` y `axes.vector` guardan sus coordenadas matemáticas y actualizan su posición en píxeles cuando los ejes cambian o se animan.
+
+```js
+const A = axes.point(2, 3, { label: "A", showCoordinates: true });
+const segment = axes.line(-2, 1, 4, 3, { border: "#182321" });
+const vector = axes.vector([0, 0], [3, 2]);
+axes.horizontalLine(2);
+axes.verticalLine(-1);
+axes.line({ slope: 0.5, intercept: 2 });
+```
+
+`axes.point(x, y, options)` también se llama como `axes.dot`; `showCoordinates: true` añade las coordenadas junto a la etiqueta. En `axes.line`, el formato numérico recibe `x1, y1, x2, y2, options`. El formato `{ slope, intercept }` dibuja la recta sobre el rango X actual. `axes.parallelThrough(point, line, options)` y `axes.perpendicularThrough(...)` crean rectas pasando por el punto indicado.
+
+El punto devuelto por `axes.point()` tiene `setMathPosition(x, y)`, que mueve el punto en coordenadas matemáticas y actualiza su etiqueta si existe. El vector recibe dos pares `[x, y]` y se dibuja como flecha.
+
+`axes.lineBySlope(slope, intercept, options)` ofrece la misma recta por pendiente e intercepto de forma explícita. `axes.intersection(lineA, lineB)` devuelve el punto de cruce o `null` cuando son paralelas. Las rectas paralelas y perpendiculares creadas con los ejes se recortan al rectángulo matemático visible; si la recta no lo cruza, se genera un error.
+
+### Utilidades geométricas
+
+`draw.geometry` ofrece operaciones con puntos `[x, y]`, objetos `{ x, y }` o figuras. Para figuras vinculadas a ejes usa sus coordenadas matemáticas; para figuras comunes usa las coordenadas del canvas.
+
+```js
+draw.geometry.distance(A, B);
+draw.geometry.midpoint(A, B);
+draw.geometry.angleBetween(lineA, lineB); // radianes con signo
+draw.geometry.lineIntersection(lineA, lineB);
+draw.geometry.circleLineIntersections(circle, segment);
+draw.geometry.circleIntersections(circleA, circleB);
+draw.intersection(lineA, lineB);          // null si son paralelas
+circle.intersections(line);               // lista de 0, 1 o 2 puntos
+polygon.area();
+polygon.centroid();                       // null si es degenerado
+polyline.length();
+draw.geometry.polygonArea(points);        // área con signo
+draw.geometry.centroid(points);
+draw.geometry.polylineLength(points);
+draw.geometry.convexHull(points);
+draw.geometry.project(point, line);
+draw.geometry.bearing(A, B);              // grados desde el norte, sentido horario
+draw.geometry.azimuth(A, B);              // alias de bearing
+draw.geometry.polar(origin, distance, azimuth);
+```
+
+`draw.geometry.point(value)` normaliza un punto a `{ x, y }` y genera `TypeError` si no contiene coordenadas finitas. `angleBetween()` devuelve radianes con signo. Las intersecciones de rectas paralelas y las intersecciones inexistentes devuelven `null` o una lista vacía según el método; las intersecciones de segmento con círculo solo incluyen puntos que caen dentro del segmento.
+
+`draw.intersection()` también acepta dos círculos y devuelve la primera intersección o `null`; `circle.intersections()` devuelve todas las intersecciones con otro círculo o con un segmento. `polygon.area()` conserva el signo según el orden de sus vértices. `parallelThrough` y `perpendicularThrough` devuelven extremos matemáticos cuando se usan desde `draw.geometry`; los métodos de `axes` los convierten en primitivas dibujadas.
 
 ### `draw.functionGraph(fn, props)`
 
@@ -687,6 +743,12 @@ draw.wait(3000);
 
 Los updaters se ejecutan durante la reproducción y también al mover el timeline.
 Durante la exportación se evalúan en tiempos de escena exactos (`índice / FPS`), desde el inicio. Para que cada frame sea reproducible, calcula los valores a partir de `time` y evita depender de relojes o contadores externos.
+
+## Advertencias de la escena
+
+ArMarin muestra advertencias en la barra de estado y permite continuar la escena. Señala propiedades desconocidas para una primitiva, colores CSS no válidos, comandos o números de ruta SVG inválidos, rangos de ejes incorrectos, duraciones negativas, `Create()` sin borde visible, `FillIn()` sin relleno, gráficas con muestras `NaN`/`Infinity`, updaters que devuelven valores numéricos no finitos y animaciones fuera del intervalo que se exporta. Pasa el cursor sobre el aviso para consultar todos los mensajes de la escena. Las advertencias no sustituyen la validación de sintaxis ni garantizan detectar cualquier atributo SVG mal formado.
+
+El inspector **Objetos** en la barra inferior lista las primitivas y permite consultar sus propiedades actuales durante la reproducción. Los errores de ejecución muestran la línea del editor cuando el navegador puede identificarla y una sugerencia de diagnóstico.
 
 ## Espera y exportación
 

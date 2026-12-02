@@ -13,6 +13,10 @@ const timelineSubtitleMarkers = document.querySelector('#timelineSubtitleMarkers
 const playbackSpeedSelect = document.querySelector('#playbackSpeed');
 const statusBar = document.querySelector('#statusBar');
 const statusBarMessage = document.querySelector('#statusBarMessage');
+const primitiveDebugger = document.querySelector('#primitiveDebugger');
+const primitiveDebuggerSummary = document.querySelector('#primitiveDebuggerSummary');
+const primitiveDebuggerSelect = document.querySelector('#primitiveDebuggerSelect');
+const primitiveDebuggerDetails = document.querySelector('#primitiveDebuggerDetails');
 const subtitleSidebar = document.querySelector('#subtitleSidebar');
 const subtitleSidebarToggle = document.querySelector('#subtitleSidebarToggle');
 const subtitleSidebarCollapse = document.querySelector('#subtitleSidebarCollapse');
@@ -30,16 +34,7 @@ const subtitleFontFamilyInput = document.querySelector('#subtitleFontFamily');
 const subtitleFontSizeInput = document.querySelector('#subtitleFontSize');
 const subtitleTextColorInput = document.querySelector('#subtitleTextColor');
 const status = document.querySelector('#sceneStatus');
-const editorView = document.querySelector('#editorView');
-const docsView = document.querySelector('#docsView');
-const docsTab = document.querySelector('#docsTab');
-const examplesView = document.querySelector('#examplesView');
-const examplesTab = document.querySelector('#examplesTab');
-const examplesBackToEditor = document.querySelector('#examplesBackToEditor');
-const loadIntroExample = document.querySelector('#loadIntroExample');
-const introExampleCode = document.querySelector('#introExampleCode code');
 const homeButton = document.querySelector('#homeButton');
-const backToEditor = document.querySelector('#backToEditor');
 const syntaxStatus = document.querySelector('#syntaxStatus');
 const workspace = document.querySelector('#editorView');
 const uploadCode = document.querySelector('#uploadCode');
@@ -260,6 +255,14 @@ const codeHints = {
   path: ['draw.path(props)', 'Dibuja una trayectoria SVG personalizada.', 'd, fill, border, borderWidth, borderStyle'],
   trace: ['draw.trace(source, props)', 'Graba la posición de una figura y dibuja su trayectoria.', 'source, border, borderWidth, fill'],
   axes: ['draw.axes(props)', 'Crea un sistema de coordenadas matemáticas configurable.', 'x, y, width, height, xRange, yRange, xAxisAt, yAxisAt, xLabel, yLabel, showTickLabels, labelColor, labelFontSize, majorStep, minorStep, xMajorStep, yMajorStep, xMinorStep, yMinorStep, majorGridColor, majorGridWidth, minorGridColor, minorGridWidth, axisColor, axisWidth'],
+  toCanvas: ['axes.toCanvas(x, y)', 'Convierte coordenadas matemáticas a píxeles del canvas.', 'Devuelve { x, y }'],
+  toCoords: ['axes.toCoords(px, py)', 'Convierte píxeles del canvas a coordenadas matemáticas.', 'Devuelve { x, y }; extrapola fuera del rango visible'],
+  horizontalLine: ['axes.horizontalLine(y)', 'Dibuja una recta horizontal ligada al rango actual de los ejes.', 'y matemático, opciones visuales'],
+  verticalLine: ['axes.verticalLine(x)', 'Dibuja una recta vertical ligada al rango actual de los ejes.', 'x matemático, opciones visuales'],
+  lineBySlope: ['axes.lineBySlope(slope, intercept)', 'Dibuja y = slope * x + intercept sobre el rango X de los ejes.', 'slope, intercept, opciones visuales'],
+  vector: ['axes.vector(from, to)', 'Dibuja un vector entre dos pares de coordenadas matemáticas.', 'from: [x, y], to: [x, y]'],
+  geometry: ['draw.geometry', 'Utilidades geométricas para puntos y primitivas.', 'distance, midpoint, project, centroid, convexHull, bearing, polar'],
+  intersection: ['draw.intersection(first, second)', 'Calcula la intersección de dos líneas o figuras circulares.', 'Devuelve un punto { x, y } o null'],
   functionGraph: ['draw.functionGraph(fn, props)', 'Dibuja una función matemática.', 'fn, axes, xRange, yRange, samples'],
   FunctionGraph: ['draw.FunctionGraph(fn, props)', 'Dibuja una función matemática.', 'fn, axes, xRange, yRange, samples'],
   background: ['draw.background(props)', 'Crea el fondo de la escena detrás de las figuras.', 'fill y opacity; también acepta animate'],

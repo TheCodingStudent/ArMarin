@@ -491,3 +491,130 @@ x
 y
 blur
 clipPath
+
+
+==============================
+PLAN JERÁRQUICO DE IMPLEMENTACIÓN
+==============================
+
+Objetivo
+Ordenar estas propuestas por dependencias, utilidad transversal y esfuerzo. Las fases son incrementales: cada una debe dejar una API coherente y utilizable antes de ampliar la siguiente.
+
+FASE 0 — Base de calidad y diagnóstico (implementada)
+  0.1 Advertencias útiles en la barra de estado
+      Detectar propiedades desconocidas, colores inválidos, duraciones negativas,
+      Create() sin borde, FillIn() sin relleno, updaters que producen NaN,
+      rutas inválidas, gráficas con Infinity y animaciones fuera del intervalo.
+      Dependencias: ninguna. Esfuerzo: bajo/medio. Impacto: alto; evita errores
+      difíciles de localizar y prepara todas las APIs futuras.
+  0.2 Errores del editor con contexto
+      Mostrar figura, propiedades problemáticas y una sugerencia de corrección;
+      señalar la ubicación en el editor cuando sea posible.
+      Dependencias: 0.1 y el mapeo código/escena del editor. Esfuerzo: medio.
+  0.3 Depurador de primitivas
+      Inspeccionar objetos creados y sus propiedades actuales durante la escena.
+      Dependencias: acceso estable al registro de figuras y estado del reproductor.
+      Esfuerzo: medio. Impacto: alto para autoría y diagnóstico.
+
+FASE 1 — Fundamentos geométricos y coordenadas (implementada)
+  1.1 Completar axes.toCoords(px, py) y documentar claramente los formatos
+      de entrada y salida de toCanvas/toCoords.
+      Dependencias: implementación actual de axes.toCanvas. Esfuerzo: bajo.
+  1.2 Fijar el contrato de coordenadas matemáticas
+      Establecer cómo se convierten, recortan y actualizan las figuras asociadas
+      cuando cambian xRange, yRange, width o height.
+      Dependencias: 1.1. Esfuerzo: medio; desbloquea las funciones siguientes.
+  1.3 Primitivas vinculadas a axes
+      Puntos/dots con etiquetas y coordenadas visibles; líneas y vectores dados
+      en coordenadas matemáticas; líneas horizontales, verticales y por pendiente.
+      Dependencias: 1.2. Esfuerzo: medio.
+  1.4 Geometría computacional esencial
+      distance, midpoint, angleBetween, project, perpendicularThrough,
+      parallelThrough, intersecciones, área y centroide de polígonos,
+      longitud de polilíneas, envolvente convexa y bearing/azimuth/polar.
+      Dependencias: representación geométrica común; parcialmente 1.2.
+      Esfuerzo: medio/alto. Implementar por grupos con pruebas matemáticas.
+
+FASE 2 — Primitivas visuales de uso general
+  2.1 Elipse y sector circular; después anillo y cotas/dimensionamiento.
+      Dependencias: ciclo de vida y render SVG actuales. Esfuerzo: bajo/medio.
+  2.2 Capas y orden explícito
+      layer, sendToBack, bringToFront, moveAbove y moveBelow.
+      Dependencias: registro/orden de nodos de escena. Esfuerzo: medio.
+  2.3 Gradientes, sombras, blur y glow
+      Definir compatibilidad con render, vista previa y exportación; decidir qué
+      propiedades se pueden animar y cómo se interpolan.
+      Dependencias: sistema de estilos y animación. Esfuerzo: medio/alto.
+  2.4 Imágenes
+      draw.image con ajuste contain; asegurar recursos locales o data URL para
+      que la exportación no dependa de la red; animar posición, escala, rotación,
+      opacidad, blur y recorte.
+      Dependencias: carga de recursos y exportador. Esfuerzo: medio/alto.
+
+FASE 3 — Animación y valores reactivos
+  3.1 Efectos de entrada y salida: FadeIn/FadeOut, Grow/Shrink, Pop y SlideIn.
+      Dependencias: protocolo actual de draw.play y propiedades animables.
+      Esfuerzo: medio. Buen primer paquete de animación.
+  3.2 Valores globales draw.value(initial)
+      Exponer value, set y animate, y permitir que updaters los lean.
+      Dependencias: timeline, interpolación y reproducción determinista.
+      Esfuerzo: medio; reutiliza conceptos de shape.track sin atar el valor a figura.
+  3.3 MoveAlongPath
+      Recorrer rutas con start/end y easing; luego orientar el objeto según la
+      tangente. Definir comportamiento ante rutas degeneradas y recorrido inverso.
+      Dependencias: valores/timeline estables y muestreo de paths. Esfuerzo: alto.
+  3.4 Cámara virtual
+      Primero moveTo, zoomTo, reset y fit; luego rotateTo y follow con suavizado.
+      Dependencias: transformación de escena común a preview/export y timeline.
+      Esfuerzo: alto; dejar para después de estabilizar render y exportación.
+
+FASE 4 — Gráficas y análisis matemático
+  4.1 Robustecer functionGraph
+      Separar segmentos al encontrar NaN/Infinity o saltos grandes y evitar
+      conectar a través de asíntotas; añadir límites/configuración de muestreo.
+      Dependencias: fases 0 y 1. Esfuerzo: medio; alta prioridad dentro de gráficas.
+  4.2 Gráficas paramétricas y polares.
+      Dependencias: conversión axes y muestreo segmentado (1.2, 4.1).
+      Esfuerzo: medio.
+  4.3 Derivada y tangente de una gráfica.
+      Definir método numérico, dominio y casos no diferenciables.
+      Dependencias: representación de gráfica y robustez numérica. Esfuerzo: medio.
+  4.4 Scatter plot y bar chart.
+      Dependencias: ejes y primitivas vinculadas. Esfuerzo: medio.
+  4.5 Área entre funciones.
+      Dependencias: gráfica robusta, recorte y conversión matemática. Esfuerzo: alto.
+
+FASE 5 — Componentes reutilizables
+  5.1 Formalizar composición con draw.group y funciones de usuario.
+  5.2 Añadir draw.component(name, factory) y draw.create(name, props), si el
+      modelo de ciclo de vida puede manejar instancias, actualización y limpieza.
+      Dependencias: grupos, updaters y registro de figuras estables.
+      Esfuerzo: alto; validar primero con ejemplos de funciones reutilizables.
+
+ORDEN SUGERIDO PARA EMPEZAR
+  Iteración A: 0.1 (advertencias) + 1.1 (conversión inversa) y documentación.
+  Iteración B: 0.2 (errores con contexto) + 1.2 (contrato de coordenadas).
+  Iteración C: 2.1 (elipse/sector) + 3.1 (efectos básicos).
+  Iteración D: 4.1 (discontinuidades) + 4.2 (gráficas paramétricas/polares).
+  Mantener 0.3 (depurador) como herramienta transversal una vez exista un
+  registro de figuras consultable; abordar cámara, imágenes, componentes y
+  efectos visuales avanzados después de resolver sus dependencias de render.
+
+CRITERIOS PARA SUBIR UNA PROPUESTA DE FASE
+  - Tiene una API pequeña y consistente con draw actual.
+  - Funciona tanto en vista previa como en reproducción y exportación.
+  - Define unidades, valores límite y comportamiento ante entradas inválidas.
+  - Incluye ejemplos en docs/API.md y validación de los casos límite relevantes.
+
+ESTADO DE IMPLEMENTACIÓN
+  Fase 0: advertencias estáticas y durante reproducción/exportación, errores de
+  ejecución con línea y sugerencia, e inspector de propiedades actuales.
+  Fase 1: conversiones bidireccionales con validación; puntos, líneas, vectores,
+  rectas horizontal/vertical/por pendiente y figuras ligadas que siguen cambios
+  de ejes; utilidades geométricas para medidas, proyección, intersecciones,
+  polígonos, polilíneas, envolvente convexa y coordenadas polares/topográficas.
+  Contrato: los métodos de axes usan coordenadas matemáticas y extrapolan fuera
+  del rango visible; draw.geometry usa coordenadas matemáticas para figuras
+  vinculadas a ejes y píxeles del canvas para las figuras ordinarias. Los ángulos
+  de angleBetween son radianes; bearing/azimuth usan grados desde el norte,
+  en sentido horario.

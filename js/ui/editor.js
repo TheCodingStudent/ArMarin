@@ -1,3 +1,57 @@
+function showSceneWarnings(warnings = []) {
+  const warning = document.querySelector('#statusBarWarning');
+  if (!warning) return;
+  warning.hidden = warnings.length === 0;
+  warning.textContent = warnings.length ? `⚠ ${warnings.length} advertencia${warnings.length === 1 ? '' : 's'}: ${warnings[0]}` : '';
+  warning.title = warnings.join('\n');
+  statusBar.classList.toggle('has-scene-warning', warnings.length > 0);
+}
+
+function inspectorValue(value, seen = new WeakSet()) {
+  if (typeof value === 'function') return '[Función]';
+  if (!value || typeof value !== 'object') return value;
+  if (value.node && value.scene) return `[Primitiva ${value.type}]`;
+  if (seen.has(value)) return '[Referencia circular]';
+  seen.add(value);
+  if (Array.isArray(value)) return value.map(item => inspectorValue(item, seen));
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, inspectorValue(item, seen)]));
+}
+
+let inspectedScene = null;
+function refreshPrimitiveDebugger(scene = activeScene) {
+  if (!primitiveDebugger || !scene) return;
+  const selectedIndex = inspectedScene === scene ? Number(primitiveDebuggerSelect.value) || 0 : 0;
+  primitiveDebuggerSummary.textContent = `Objetos: ${scene.shapes.length}`;
+  if (inspectedScene !== scene || primitiveDebuggerSelect.options.length !== scene.shapes.length) {
+    primitiveDebuggerSelect.replaceChildren(...scene.shapes.map((shape, index) => new Option(`${shape.type} #${index + 1}`, String(index))));
+    primitiveDebuggerSelect.value = String(Math.min(selectedIndex, Math.max(0, scene.shapes.length - 1)));
+    inspectedScene = scene;
+  }
+  const shape = scene.shapes[Number(primitiveDebuggerSelect.value) || 0];
+  primitiveDebuggerDetails.textContent = shape
+    ? JSON.stringify({ type: shape.type, timeMs: Math.round(scene.currentTime), properties: inspectorValue(shape.currentProps || shape.props), ...(shape.mathCoordinates ? { mathCoordinates: inspectorValue(shape.mathCoordinates) } : {}) }, null, 2)
+    : 'Esta escena no contiene primitivas.';
+}
+
+function contextualizeRuntimeError(error) {
+  const match = String(error.stack || '').match(/<anonymous>:(\d+):(\d+)/);
+  const line = match ? Number(match[1]) : null;
+  const message = String(error.message || error);
+  const suggestion = /is not defined|no está definido/i.test(message)
+    ? 'Comprueba el nombre y declara la variable antes de usarla.'
+    : /is not a function|no es una función/i.test(message)
+      ? 'Comprueba que el objeto tenga ese método y que la figura se haya creado correctamente.'
+      : /Cannot read properties|undefined/i.test(message)
+        ? 'Comprueba que el objeto exista y que la propiedad esté disponible para esta primitiva.'
+        : 'Revisa las propiedades y argumentos de la llamada indicada.';
+  const code = line ? editor.value.split('\n')[line - 1]?.trim() : '';
+  syntaxErrorLine = line;
+  syntaxStatus.textContent = `${line ? `Línea ${line}: ` : ''}${message} ${suggestion}`;
+  syntaxStatus.classList.add('has-error');
+  updateLineNumbers();
+  return `Error${line ? ` en línea ${line}` : ''}: ${message}. ${suggestion}${code ? ` Código: ${code}` : ''}`;
+}
+
 function validateSyntax() {
   try {
     new Function('draw', 'Bezier', 'Create', 'AddAt', 'DrawLine', 'FillIn', 'CreateFillIn', 'WriteTex', normalizeCode(editor.value));
@@ -25,14 +79,19 @@ function runScene() {
   try {
     if (!validateSyntax()) { updateLineNumbers(); return null; }
     new Function('draw', 'Bezier', 'Create', 'AddAt', 'DrawLine', 'FillIn', 'CreateFillIn', 'WriteTex', normalizeCode(editor.value))(draw, Bezier, Create, AddAt, DrawLine, FillIn, CreateFillIn, WriteTex);
+    scene.onWarning = showSceneWarnings;
+    validateScene(scene);
+    showSceneWarnings(scene.warnings);
+    refreshPrimitiveDebugger(scene);
     scene.baseDuration = scene.duration;
     syncSceneDuration(scene);
     renderSubtitleTimeline(scene);
     updateTimeline(0, 0, scene.duration);
+    refreshPrimitiveDebugger(scene);
     status.textContent = scene.duration ? 'Escena lista' : 'Añade una animación';
     return scene;
   } catch (error) {
-    status.textContent = `Error: ${error.message}`;
+    status.textContent = contextualizeRuntimeError(error);
     return null;
   }
 }
@@ -46,7 +105,10 @@ function updateTimeline(progress, current, duration) {
   timelineSlider.value = Math.round(progress * 1000);
   timelineTime.textContent = `${formatTime(current)} / ${formatTime(duration)}`;
   updateSubtitlePlaybackTime(current);
+  if (primitiveDebugger?.open) refreshPrimitiveDebugger();
 }
+
+primitiveDebuggerSelect?.addEventListener('change', () => refreshPrimitiveDebugger());
 
 function setPlaybackUI(isPlaying) {
   timelinePlay.textContent = isPlaying ? '❚❚' : '▶';
@@ -194,45 +256,6 @@ editor.addEventListener('keydown', event => {
     editor.dispatchEvent(new Event('input', { bubbles: true }));
   }
 });
-function showEditor() {
-  editorView.classList.remove('is-hidden');
-  docsView.classList.add('is-hidden');
-  examplesView.classList.add('is-hidden');
-  docsView.setAttribute('aria-hidden', 'true');
-  examplesView.setAttribute('aria-hidden', 'true');
-  docsTab.setAttribute('aria-selected', 'false');
-  examplesTab.setAttribute('aria-selected', 'false');
-  docsTab.classList.remove('is-active');
-  examplesTab.classList.remove('is-active');
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function showDocs() {
-  editorView.classList.add('is-hidden');
-  examplesView.classList.add('is-hidden');
-  docsView.classList.remove('is-hidden');
-  docsView.setAttribute('aria-hidden', 'false');
-  examplesView.setAttribute('aria-hidden', 'true');
-  docsTab.setAttribute('aria-selected', 'true');
-  examplesTab.setAttribute('aria-selected', 'false');
-  docsTab.classList.add('is-active');
-  examplesTab.classList.remove('is-active');
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function showExamples() {
-  editorView.classList.add('is-hidden');
-  docsView.classList.add('is-hidden');
-  examplesView.classList.remove('is-hidden');
-  docsView.setAttribute('aria-hidden', 'true');
-  examplesView.setAttribute('aria-hidden', 'false');
-  docsTab.setAttribute('aria-selected', 'false');
-  examplesTab.setAttribute('aria-selected', 'true');
-  docsTab.classList.remove('is-active');
-  examplesTab.classList.add('is-active');
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
 function toggleFileMenu(force) {
   const open = typeof force === 'boolean' ? force : fileMenu.hasAttribute('hidden');
   if (open) { toggleEditMenu(false); toggleInsertMenu(false); toggleViewMenu(false); }
@@ -276,7 +299,6 @@ function updateEditCommands() {
 }
 
 function focusCodeEditor() {
-  if (editorView.classList.contains('is-hidden')) showEditor();
   if (workspace.classList.contains('hide-code')) {
     workspace.classList.remove('hide-code');
     toggleCode.checked = true;
@@ -491,7 +513,6 @@ function findNextMatch(direction = 1) {
 
 function openFindReplace(showReplace) {
   closeMenus();
-  if (editorView.classList.contains('is-hidden')) showEditor();
   if (workspace.classList.contains('hide-code')) {
     workspace.classList.remove('hide-code');
     toggleCode.checked = true;
@@ -563,7 +584,7 @@ document.addEventListener('keydown', event => {
     if (!findReplacePanel.hidden) closeFindReplace();
     return;
   }
-  if (!(event.ctrlKey || event.metaKey) || event.altKey || editorView.classList.contains('is-hidden')) return;
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
   const key = event.key.toLowerCase();
   if (key === 'f' || key === 'h') {
     event.preventDefault();

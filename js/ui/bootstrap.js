@@ -60,23 +60,17 @@ timelineSlider.addEventListener('input', () => {
   updateTimeline(activeScene.duration ? time / activeScene.duration : 0, time, activeScene.duration);
   status.textContent = activeScene.running ? 'La escena está en movimiento' : 'Pausada';
 });
-docsTab.addEventListener('click', showDocs);
-examplesTab.addEventListener('click', showExamples);
-examplesBackToEditor.addEventListener('click', showEditor);
-loadIntroExample.addEventListener('click', () => {
-  cancelSpeechPlayback();
-  startedSpeechCaptionIds.clear();
-  currentPlaybackTimeMs = 0;
-  currentScene().subtitles = [];
-  renderSubtitleControls();
-  editor.value = introExampleCode.textContent;
-  editor.dispatchEvent(new Event('input', { bubbles: true }));
-  showEditor();
-  activeScene = runScene();
-  if (activeScene) activeScene.seek(0);
-});
-backToEditor.addEventListener('click', showEditor);
-homeButton.addEventListener('click', showEditor);
+homeButton.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+try {
+  const pendingExample = localStorage.getItem('armarin.pendingExample');
+  if (pendingExample !== null) {
+    localStorage.removeItem('armarin.pendingExample');
+    editor.value = pendingExample;
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+} catch (error) {
+  console.warn('No se pudo recuperar el ejemplo local.', error);
+}
 setCanvasDimensions(Number(canvasWidthInput.value), Number(canvasHeightInput.value), { renderScene: false });
 const stageResizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(resizeStagePreview) : null;
 if (stageResizeObserver) stageResizeObserver.observe(stageViewport);

@@ -609,6 +609,12 @@ async function exportScene() {
   }
   const { width, height } = getExportDimensions();
   const startTime = startSeconds * 1000;
+  const endTime = endSeconds * 1000;
+  const excludedAnimations = activeScene.animations.filter(animation => animation.start < startTime || animation.end > endTime);
+  const lateShapes = activeScene.shapes.filter(shape => shape.visibilityAt !== undefined && shape.visibilityAt > endTime);
+  if (excludedAnimations.length || lateShapes.length) {
+    activeScene.warn(`${excludedAnimations.length + lateShapes.length} animación(es) o aparición(es) quedan parcial o totalmente fuera del intervalo exportado.`);
+  }
   const rangeDuration = (endSeconds - startSeconds) * 1000;
   const canvasShapeTypes = new Set(['background', 'circle', 'dot', 'rect', 'line', 'arrow', 'polygon', 'polyline', 'arc', 'path', 'trace', 'functionGraph', 'axes', 'text']);
   const canRenderCanvas = typeof Path2D === 'function'

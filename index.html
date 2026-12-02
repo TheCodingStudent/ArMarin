@@ -72,8 +72,9 @@
               <label><input id="toggleWrap" type="checkbox" /> Wrap text</label>
             </div>
           </div>
-          <button id="docsTab" class="menu-tab" type="button" aria-controls="docsView" aria-selected="false">Documentación</button>
-          <button id="examplesTab" class="menu-tab" type="button" aria-controls="examplesView" aria-selected="false">Ejemplos</button>
+          <a class="menu-tab is-active" href="index.html" aria-current="page">Editor</a>
+          <a class="menu-tab" href="documentation.html">Documentación</a>
+          <a class="menu-tab" href="examples.html">Ejemplos</a>
         </nav>
         <h1 class="visually-hidden">ArMarin</h1>
       </header>
@@ -364,324 +365,28 @@
         </div>
       </dialog>
 
-      <section id="docsView" class="docs docs-view reference-page is-hidden" aria-labelledby="docsTitle" aria-hidden="true">
-        <header class="reference-hero">
-          <div class="reference-hero-copy">
-            <span class="reference-kicker">Manual visual · ArMarin</span>
-            <h2 id="docsTitle">De la idea al movimiento</h2>
-            <p>Una guía de la API y del proyecto: conoce cada primitiva, sus propiedades y valores iniciales, aprende a animarlas y ubica cada parte del código.</p>
-            <div class="reference-hero-actions">
-              <a class="reference-primary-link" href="#docs-primitives">Explorar primitivas <span aria-hidden="true">↓</span></a>
-              <button id="backToEditor" class="reference-back" type="button">← Volver al editor</button>
-            </div>
-          </div>
-          <div class="reference-hero-art" aria-hidden="true">
-            <svg viewBox="0 0 390 190" role="presentation">
-              <path class="hero-grid" d="M24 24h342M24 62h342M24 100h342M24 138h342M62 12v154M110 12v154M158 12v154M206 12v154M254 12v154M302 12v154M350 12v154" />
-              <path class="hero-axis" d="M30 142h330M53 160V25" />
-              <path class="hero-curve" d="M54 128C87 122 95 47 132 51s29 72 66 64 34-65 68-62 38 31 82-20" />
-              <circle class="hero-point" cx="266" cy="53" r="8" />
-              <circle class="hero-ring" cx="132" cy="51" r="15" />
-            </svg>
-            <div class="reference-hero-stats"><span><strong>15</strong> primitivas</span><span><strong>8</strong> atributos visuales comunes</span></div>
-          </div>
-        </header>
-        <div class="reference-layout">
-          <aside class="reference-sidebar">
-            <nav class="reference-nav" aria-label="Secciones de la documentación">
-              <span class="reference-nav-label">Guía</span>
-              <a href="#docs-start">Primeros pasos</a>
-              <a href="#docs-structure">Estructura del proyecto</a>
-              <a href="#docs-shared">Atributos compartidos</a>
-              <a href="#docs-primitives">Catálogo de primitivas</a>
-              <div class="reference-nav-primitives" aria-label="Primitivas">
-                <a href="#primitive-circle">Círculo</a>
-                <a href="#primitive-dot">Punto</a>
-                <a href="#primitive-rect">Rectángulo</a>
-                <a href="#primitive-line">Línea</a>
-                <a href="#primitive-arrow">Flecha</a>
-                <a href="#primitive-polygon">Polígono</a>
-                <a href="#primitive-polyline">Polilínea</a>
-                <a href="#primitive-arc">Arco</a>
-                <a href="#primitive-path">Ruta SVG</a>
-                <a href="#primitive-trace">Traza</a>
-                <a href="#primitive-axes">Ejes</a>
-                <a href="#primitive-functionGraph">Gráfica</a>
-                <a href="#primitive-background">Fondo</a>
-                <a href="#primitive-text">Texto</a>
-                <a href="#primitive-tex">LaTeX</a>
-              </div>
-              <span class="reference-nav-label">Movimiento</span>
-              <a href="#docs-motion">Animar y transformar</a>
-              <a href="#docs-effects">Efectos de entrada</a>
-              <a href="#docs-live">Grupos, trazas y updaters</a>
-              <a href="#docs-export">Exportar WebM</a>
-            </nav>
-            <a class="reference-api-link" href="docs/API.md" target="_blank" rel="noreferrer">Abrir API completa <span aria-hidden="true">↗</span></a>
-          </aside>
-          <div class="reference-content">
-            <section id="docs-start" class="reference-section" aria-labelledby="docsStartTitle">
-              <div class="reference-section-heading"><span>01 · ORIENTACIÓN</span><h3 id="docsStartTitle">Empieza con el canvas</h3></div>
-              <p>Las coordenadas se expresan en píxeles: el origen <code>(0, 0)</code> está arriba a la izquierda, X crece hacia la derecha y Y hacia abajo. El canvas inicial es <strong>1920 × 1080</strong>; puedes cambiarlo desde el editor. Cada figura se crea pasando un objeto de propiedades.</p>
-              <div class="reference-start-grid">
-                <pre class="reference-code"><code>const { width, height } = draw.canvas;
-
-draw.circle({
-  x: width / 2,
-  y: height / 2,
-  radius: 64,
-  fill: "#F07D62"
-});</code></pre>
-                <div class="reference-note-card"><span class="reference-note-icon" aria-hidden="true">⌘</span><strong>JavaScript válido</strong><p>El objeto de propiedades va dentro de <code>{}</code>. El editor permite omitir las comillas en algunos valores de color, pero los ejemplos de esta guía usan cadenas estándar.</p></div>
-              </div>
-              <div class="reference-facts"><span>320–7680 px por lado</span><span>Origen en la esquina superior izquierda</span><span>Centro: <code>width / 2</code>, <code>height / 2</code></span></div>
-            </section>
-
-            <section id="docs-structure" class="reference-section" aria-labelledby="docsStructureTitle">
-              <div class="reference-section-heading"><span>02 · CÓDIGO FUENTE</span><h3 id="docsStructureTitle">Estructura del proyecto</h3></div>
-              <p>ArMarin es una aplicación estática. Los scripts se cargan en orden como JavaScript clásico; no hay Node, paquete de compilación ni dependencias locales de instalación.</p>
-              <div class="structure-grid">
-                <pre class="structure-tree"><code>ArMarin/
-├── index.html
-├── css/
-│   └── styles.css
-├── js/
-│   ├── core/
-│   │   ├── engine.js
-│   │   └── drawing-api.js
-│   ├── ui/
-│   │   ├── state.js
-│   │   ├── editor.js
-│   │   ├── docs.js
-│   │   └── bootstrap.js
-│   └── export/
-│       └── webm.js
-├── docs/
-│   └── API.md
-└── ejemplos/
-    └── introduccion.js</code></pre>
-                <div class="structure-roles">
-                  <article><span>CORE</span><h4>Motor y dibujo</h4><p><code>engine.js</code> gestiona escenas, figuras y animación. <code>drawing-api.js</code> expone <code>draw</code>, sus primitivas y efectos.</p></article>
-                  <article><span>UI</span><h4>Editor y guía</h4><p><code>state.js</code> mantiene referencias y estado; <code>editor.js</code> concentra edición y reproducción; <code>docs.js</code> construye esta referencia; <code>bootstrap.js</code> conecta eventos e inicia la aplicación.</p></article>
-                  <article><span>EXPORT</span><h4>Salida de vídeo</h4><p><code>webm.js</code> renderiza frames, configura WebCodecs y empaqueta el archivo WebM.</p></article>
-                  <article><span>STATIC</span><h4>Contenido</h4><p><code>index.html</code> es la entrada; CSS, API textual y escenas de ejemplo se mantienen separados por propósito.</p></article>
-                </div>
-              </div>
-              <div class="reference-callout"><strong>Orden de carga intencional</strong><p>El HTML carga motor → estado → API de dibujo → editor → exportación → documentación → arranque. Mantener el orden permite abrir <code>index.html</code> directamente con <code>file://</code>.</p></div>
-            </section>
-
-            <section id="docs-shared" class="reference-section" aria-labelledby="docsSharedTitle">
-              <div class="reference-section-heading"><span>03 · ESTILO</span><h3 id="docsSharedTitle">Atributos compartidos</h3></div>
-              <p>Las fichas indican qué atributos visuales aplican a cada primitiva y sus valores iniciales. Todas las figuras también admiten <code>visible</code>. Las dimensiones y posiciones se miden en píxeles del canvas.</p>
-              <div id="sharedPropertyTable" class="reference-table-wrap"></div>
-              <div class="reference-callout reference-callout-warm"><strong>Colores sin comillas: solo una comodidad del editor</strong><p>Se normalizan en <code>fill</code>, <code>border</code>, <code>gridColor</code>, <code>majorGridColor</code>, <code>minorGridColor</code> y <code>axisColor</code>. No es sintaxis general de JavaScript: escribe <code>labelColor: "#182321"</code> y coloca siempre las propiedades dentro del objeto, por ejemplo <code>draw.circle({ fill: "red" })</code>.</p></div>
-            </section>
-
-            <section id="docs-primitives" class="reference-section" aria-labelledby="docsPrimitivesTitle">
-              <div class="reference-section-heading"><span>04 · REFERENCIA VISUAL</span><h3 id="docsPrimitivesTitle">Catálogo de primitivas</h3></div>
-              <p>Cada ficha incluye qué dibuja, cuándo usarla, su firma, todos los atributos efectivos con valor inicial y un ejemplo copiable. Los argumentos obligatorios se indican como tales.</p>
-              <label class="primitive-search" for="primitiveSearch">
-                <span>Buscar por nombre, atributo o uso</span>
-                <span class="primitive-search-control">
-                  <input id="primitiveSearch" type="search" placeholder="Ejemplo: radio, color, ejes, texto…" autocomplete="off" />
-                  <button id="primitiveSearchClear" type="button" aria-label="Borrar búsqueda" title="Borrar búsqueda">×</button>
-                </span>
-              </label>
-              <p id="primitiveCount" class="primitive-count" role="status" aria-live="polite"></p>
-              <div id="primitiveCatalog" class="primitive-grid"></div>
-            </section>
-
-            <section id="docs-motion" class="reference-section" aria-labelledby="docsMotionTitle">
-              <div class="reference-section-heading"><span>05 · TIEMPO</span><h3 id="docsMotionTitle">Animar y transformar</h3></div>
-              <p><code>animate()</code> interpola propiedades; <code>moveTo()</code>, <code>shift()</code>, <code>rotate()</code> y <code>scaleTo()</code> aplican cambios inmediatos. Las animaciones consecutivas de una misma figura se encolan.</p>
-              <div class="motion-reference-grid">
-                <article class="motion-reference-card"><span>ANIMACIÓN</span><h4><code>shape.animate(props)</code></h4><pre class="reference-code"><code>circle.animate({
-  x: 760,
-  fill: "#A8E4C7",
-  duration: 1200,
-  delay: 200,
-  easing: "ease-in-out"
-});</code></pre><p><code>duration</code> predeterminado: 700 ms · <code>delay</code>: 0 ms · <code>easing</code>: <code>linear</code>.</p></article>
-                <article class="motion-reference-card"><span>INMEDIATO</span><h4>Mover, girar y escalar</h4><pre class="reference-code"><code>circle.moveTo(300, 240);
-circle.shift(40, 0);
-circle.rotate(15);
-circle.scaleTo(1.25);</code></pre><p>Para interpolar una traslación, anima <code>x</code> y <code>y</code>; <code>shift()</code> no crea animación.</p></article>
-              </div>
-              <div class="easing-reference"><strong>Curvas disponibles</strong><span><code>linear</code></span><span><code>ease</code></span><span><code>easeIn</code> / <code>ease-in</code></span><span><code>easeOut</code> / <code>ease-out</code></span><span><code>easeInOut</code> / <code>ease-in-out</code></span><span><code>bounce</code></span><span><code>Bezier(x1, y1, x2, y2)</code></span></div>
-            </section>
-
-            <section id="docs-effects" class="reference-section" aria-labelledby="docsEffectsTitle">
-              <div class="reference-section-heading"><span>06 · EFECTOS</span><h3 id="docsEffectsTitle">Revela una figura</h3></div>
-              <p><code>draw.play(efecto, opciones)</code> agenda el efecto; un arreglo ejecuta varios al mismo tiempo. Las llamadas siguientes avanzan el cursor de la línea de tiempo.</p>
-              <div class="effect-reference-grid">
-                <article><code>DrawLine(linea)</code><p>Traza una línea o polilínea del primer punto al último. Usa <code>linear</code> por defecto.</p></article>
-                <article><code>Create(figura)</code><p>Dibuja el borde alrededor del contorno; la figura debe tener borde visible.</p></article>
-                <article><code>FillIn(figura)</code><p>Revela desde el centro el relleno de círculo, punto, rectángulo o polígono.</p></article>
-                <article><code>CreateFillIn(figura)</code><p>Combina el trazado del borde y la revelación del relleno.</p></article>
-                <article><code>WriteTex(formula)</code><p>Revela una expresión LaTeX de izquierda a derecha; no traza cada glifo.</p></article>
-                <article><code>AddAt(figura, ms)</code><p>Hace visible una figura en un instante absoluto de la escena, medido en milisegundos.</p></article>
-              </div>
-              <pre class="reference-code"><code>const ring = draw.circle({ x: 960, y: 540, radius: 160, border: "#4D9BC3", borderWidth: 6 });
-draw.play(Create(ring), { duration: 1400, easing: "easeOut" });</code></pre>
-            </section>
-
-            <section id="docs-live" class="reference-section" aria-labelledby="docsLiveTitle">
-              <div class="reference-section-heading"><span>07 · COMPORTAMIENTO</span><h3 id="docsLiveTitle">Grupos, trazas y updaters</h3></div>
-              <div class="live-reference-grid">
-                <article><span>GRUPOS</span><h4><code>draw.group(figuras)</code></h4><p>Aplica movimiento, escala, giro, color o animación a varios miembros. Métodos: <code>add</code>, <code>remove</code>, <code>moveTo</code>, <code>shift</code>, <code>scaleTo</code>, <code>rotate</code>, <code>setColor</code>, <code>animate</code> y updaters.</p></article>
-                <article><span>UPDATERS</span><h4><code>shape.addUpdater(fn)</code></h4><p>Se llama por frame como <code>(shape, time, props)</code>; <code>time</code> está en segundos. Devuelve un objeto con las propiedades que cambian. Usa <code>removeUpdater(fn)</code> o <code>clearUpdaters()</code> para retirarlo.</p></article>
-              </div>
-              <pre class="reference-code"><code>const dot = draw.dot({ x: 500, y: 300 });
-dot.addUpdater((shape, time) =&gt; ({
-  x: 500 + 120 * Math.cos(time),
-  y: 300 + 120 * Math.sin(time)
-}));
-draw.trace(dot, { border: "#F07D62", borderWidth: 3 });
-draw.wait(4000);</code></pre>
-              <p class="reference-muted">El tercer argumento del updater contiene las propiedades actuales. Calcula el resultado desde <code>time</code> para mantener el movimiento reproducible al desplazar la línea de tiempo o exportar.</p>
-            </section>
-
-            <section id="docs-tex" class="reference-section" aria-labelledby="docsTexTitle">
-              <div class="reference-section-heading"><span>08 · MATEMÁTICAS</span><h3 id="docsTexTitle">Escribir fórmulas con LaTeX</h3></div>
-              <p><code>draw.tex(latex, props)</code> usa MathJax cuando está disponible. Si MathJax no carga, la expresión original queda como alternativa. El tamaño y la posición se ajustan con <code>width</code>, <code>height</code>, <code>x</code> y <code>y</code>.</p>
-              <pre class="reference-code"><code>const formula = draw.tex(String.raw`\frac{1}{2}\pi`, {
-  x: 960, y: 260,
-  width: 520, height: 100
-});
-draw.play(WriteTex(formula), { duration: 1600 });</code></pre>
-            </section>
-
-            <section id="docs-export" class="reference-section" aria-labelledby="docsExportTitle">
-              <div class="reference-section-heading"><span>09 · SALIDA</span><h3 id="docsExportTitle">Exportar WebM</h3></div>
-              <div class="export-reference-grid">
-                <div><p>Elige intervalo, resolución y FPS. Los presets HD, Full HD y 4K ajustan el lado más largo; la resolución personalizada conserva la proporción. El rango se redondea al frame más cercano.</p><div class="reference-facts"><span>24 / 30 / 60 FPS</span><span>Personalizado: 1–120 FPS</span><span>VP9 o VP8</span></div></div>
-                <aside class="reference-note-card"><strong>Requisito del navegador</strong><p>La exportación necesita WebCodecs (<code>VideoEncoder</code> y <code>VideoFrame</code>) y soporte de VP8 o VP9. Si falta, ArMarin informa el error; no necesita Node ni un servidor de compilación.</p></aside>
-              </div>
-            </section>
-          </div>
-        </div>
-      </section>
-      <section id="examplesView" class="docs docs-view examples-view is-hidden" aria-labelledby="examplesTitle" aria-hidden="true">
-        <div class="docs-intro">
-          <span class="section-kicker">Tutoriales · Repositorio</span>
-          <h2 id="examplesTitle">Ejemplos</h2>
-          <p>Escenas listas para explorar, reproducir y adaptar. Cada ejemplo también se conserva como archivo en la carpeta <code>ejemplos/</code>.</p>
-          <button id="examplesBackToEditor" class="back-button" type="button">← Volver al editor</button>
-        </div>
-        <div class="example-library">
-          <article class="example-card">
-            <div class="example-card-heading">
-              <div><span class="example-number">01 · PRIMEROS PASOS</span><h3>Una introducción a ArMarin</h3></div>
-              <button id="loadIntroExample" class="example-load-button" type="button">Cargar en el editor →</button>
-            </div>
-            <p class="docs-copy">Presenta el nombre de ArMarin, escribe una fórmula con LaTeX y muestra una polilínea y varias primitivas con distintos efectos de entrada.</p>
-            <pre id="introExampleCode" class="example-source"><code>draw.background({ fill: "#F7F8F2" });
-
-// Título
-const titulo = draw.text("ArMarin", {
-  x: 960, y: 190,
-  fill: "#182321",
-  fontSize: 92,
-  anchor: "middle",
-  opacity: 0
-});
-
-titulo.animate({
-  opacity: 1,
-  y: 170,
-  duration: 900,
-  easing: "easeOut"
-});
-
-// Una expresión matemática que se escribe de izquierda a derecha
-const formula = draw.tex(
-  String.raw`\text{Ideas} \;+\; \text{matemáticas} \;=\; \text{movimiento}`,
-  { x: 960, y: 330, width: 1000, height: 100 }
-);
-
-draw.play(WriteTex(formula), { duration: 1500 });
-
-// Una ruta poligonal dibujada punto a punto
-const ruta = draw.polyline({
-  points: [
-    [390, 520],
-    [660, 430],
-    [960, 520],
-    [1260, 430],
-    [1530, 520]
-  ],
-  border: "#4D9BC3",
-  borderWidth: 8
-});
-
-draw.play(DrawLine(ruta), { duration: 1500 });
-
-// Tres primitivas con efectos distintos
-const triangulo = draw.polygon({
-  points: [[510, 830], [650, 590], [790, 830]],
-  fill: "#A8E4C7",
-  border: "#182321",
-  borderWidth: 6
-});
-
-draw.play(Create(triangulo), { duration: 1200 });
-
-const rectangulo = draw.rect({
-  x: 960, y: 710,
-  width: 300, height: 240,
-  borderRadius: 28,
-  fill: "#F07D62",
-  border: "#182321",
-  borderWidth: 6
-});
-
-draw.play(CreateFillIn(rectangulo), { duration: 1600 });
-
-const circulo = draw.circle({
-  x: 1410, y: 710,
-  radius: 120,
-  fill: "#A8E4C7",
-  border: "#4D9BC3",
-  borderWidth: 8
-});
-
-draw.play(FillIn(circulo), { duration: 1100 });
-
-// Remate
-const cierre = draw.text("Dibuja · anima · comparte", {
-  x: 960, y: 970,
-  fill: "#182321",
-  fontSize: 34,
-  anchor: "middle",
-  opacity: 0
-});
-
-cierre.animate({
-  opacity: 1,
-  duration: 800,
-  delay: 6900,
-  easing: "easeOut"
-});
-
-draw.wait(1000);</code></pre>
-            <div class="example-card-footer"><a href="ejemplos/introduccion.js" download>Descargar archivo fuente</a><span>1920 × 1080 · ~8 segundos</span></div>
-          </article>
-        </div>
-      </section>
-
     </main>
     <footer id="statusBar" class="status-bar" role="status" aria-live="polite" aria-label="Estado de ArMarin">
       <span id="statusBarMessage">Listo</span>
+      <span id="statusBarWarning" class="status-bar-warning" hidden></span>
+      <details id="primitiveDebugger" class="primitive-debugger">
+        <summary id="primitiveDebuggerSummary">Objetos: 0</summary>
+        <div class="primitive-debugger-panel">
+          <label for="primitiveDebuggerSelect">Primitiva</label>
+          <select id="primitiveDebuggerSelect" aria-label="Seleccionar primitiva"></select>
+          <pre id="primitiveDebuggerDetails">Ejecuta una escena para inspeccionar sus objetos.</pre>
+        </div>
+      </details>
     </footer>
     <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
     <script src="js/core/engine.js"></script>
+    <script src="js/core/geometry.js"></script>
     <script src="js/ui/state.js"></script>
     <script src="js/core/drawing-api.js"></script>
     <script src="js/ui/editor.js"></script>
     <script src="js/ui/visual-editor.js"></script>
     <script src="js/ui/subtitles.js"></script>
     <script src="js/export/webm.js"></script>
-    <script src="js/ui/docs.js"></script>
     <script src="js/ui/bootstrap.js"></script>
   </body>
 </html>
