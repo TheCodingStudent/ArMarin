@@ -1,0 +1,493 @@
+const axes = draw.axes({...});
+
+const A = axes.point(2, 3);
+const B = axes.point(-1, 1);
+
+const line = axes.line(A, B);
+
+axes.toCanvas(x, y)
+axes.toCoords(px, py)
+
+axes.point(x, y)
+axes.line(x1, y1, x2, y2)
+axes.vector(x1, y1, x2, y2)
+axes.graph(fn)
+
+- Debugger que permita ver las propiedades actuales de las primitivas creadas
+
+2. Un sistema de coordenadas matemáticas completo
+
+Actualmente axes.toCanvas(x, y) es una buena base, pero puede convertirse en una capa matemática mucho más potente.
+
+Conversión bidireccional
+JavaScript
+const pixel = axes.toCanvas(2, 3);
+const coordinate = axes.toCoords(pixel.x, pixel.y);
+
+La documentación debería indicar explícitamente el formato:
+
+JavaScript
+{
+x: 1075.2,
+y: 416.8
+}
+Primitivas asociadas a los ejes
+JavaScript
+const A = axes.dot(2, 3, {
+fill: "#F07D62"
+});
+ 
+const segment = axes.line(-2, 1, 4, 3, {
+border: "#182321"
+});
+ 
+const vector = axes.vector([0, 0], [3, 2]);
+
+El beneficio es que las figuras se mantienen vinculadas a las coordenadas matemáticas, incluso si cambias:
+
+JavaScript
+axes.xRange
+axes.yRange
+axes.width
+axes.height
+Coordenadas visibles en puntos
+JavaScript
+const point = axes.point(2, 3, {
+label: "A",
+showCoordinates: true
+});
+ 
+
+Esto podría generar:
+
+Plain Text
+A(2, 3)
+Líneas matemáticas
+JavaScript
+axes.horizontalLine(2);
+axes.verticalLine(-1);
+ 
+axes.line({
+slope: 0.5,
+intercept: 2
+});
+Vectores
+JavaScript
+const vector = axes.vector({
+from: [0, 0],
+to: [3, 2],
+label: "\\vec{v}"
+});
+
+Métodos posibles:
+
+JavaScript
+vector.magnitude()
+vector.angle()
+vector.normalize()
+vector.projectOnto(otherVector)
+
+3. Más primitivas geométricas
+Elipse
+JavaScript
+draw.ellipse({
+x: 500,
+y: 300,
+radiusX: 180,
+radiusY: 90
+});
+Sector circular
+JavaScript
+draw.sector({
+x: 500,
+y: 300,
+radius: 150,
+startAngle: 20,
+endAngle: 130
+});
+
+A diferencia de arc(), tendría relleno y líneas hacia el centro.
+
+Anillo
+JavaScript
+draw.annulus({
+x: 500,
+y: 300,
+innerRadius: 80,
+outerRadius: 130
+});
+
+Dimensiones
+
+Esto encajaría muy bien con tu perfil técnico:
+
+JavaScript
+draw.dimension({
+from: [200, 400],
+to: [700, 400],
+offset: 60,
+label: "12.50 m"
+});
+
+4. Animaciones nuevas
+
+ArMarin se beneficiaría mucho de una biblioteca de efectos más expresiva.
+
+Aparición y desaparición
+JavaScript
+draw.play(FadeIn(shape));
+draw.play(FadeOut(shape));
+draw.play(Grow(shape));
+draw.play(Shrink(shape));
+draw.play(Pop(shape));
+Desplazamiento de entrada
+JavaScript
+draw.play(SlideIn(shape, {
+from: "left"
+}));
+
+Opciones:
+
+JavaScript
+"left"
+"right"
+"top"
+"bottom"
+
+5. Animación de rutas
+
+Una función muy potente sería mover objetos sobre una ruta.
+
+JavaScript
+const route = draw.path({
+d: "M 100 500 C 300 100, 700 100, 900 500"
+});
+ 
+draw.play(MoveAlongPath(dot, route), {
+duration: 4000,
+easing: "linear"
+});
+
+Opciones adicionales:
+
+JavaScript
+draw.play(MoveAlongPath(arrow, route), {
+duration: 4000,
+orientToPath: true,
+start: 0,
+end: 1
+});
+
+orientToPath: true rotaría la flecha según la tangente de la trayectoria.
+
+Esto permitiría crear fácilmente:
+
+Vehículos siguiendo una carretera
+Planetas en órbitas
+Objetos sobre parábolas
+Cámaras siguiendo recorridos
+Puntos recorriendo funciones
+Perfiles topográficos animados
+
+6. Cámara virtual
+
+Aunque el canvas sea fijo, puedes simular una cámara que modifica cómo se presenta la escena.
+
+JavaScript
+draw.camera.moveTo({
+x: 800,
+y: 450,
+duration: 1200
+});
+ 
+draw.camera.zoomTo(2, {
+duration: 1000
+});
+ 
+draw.camera.rotateTo(10, {
+duration: 800
+});
+
+También:
+
+JavaScript
+draw.camera.fit(shape);
+draw.camera.fit(group);
+draw.camera.reset();
+
+Y seguimiento:
+
+JavaScript
+draw.camera.follow(dot, {
+smoothing: 0.15
+});
+
+Capas
+JavaScript
+shape.layer = 3;
+shape.sendToBack();
+shape.bringToFront();
+shape.moveAbove(other);
+shape.moveBelow(other);
+
+9. Rastreadores globales
+
+Actualmente shape.track("x") depende de una figura. También añadiría valores independientes.
+
+JavaScript
+const angle = draw.value(0);
+ 
+angle.animate(2 * Math.PI, {
+duration: 4000,
+easing: "linear"
+});
+ 
+dot.addUpdater(() => ({
+x: cx + 200 * Math.cos(angle.value),
+y: cy + 200 * Math.sin(angle.value)
+}));
+
+También podrían ser:
+
+JavaScript
+const progress = draw.value(0);
+const temperature = draw.value(20);
+const elevation = draw.value(1150);
+
+11. Gráficas matemáticas más avanzadas
+Funciones paramétricas
+JavaScript
+draw.parametricGraph(
+t => ({
+x: 3 * Math.cos(t),
+y: 2 * Math.sin(t)
+}),
+{
+axes,
+tRange: [0, 2 * Math.PI],
+samples: 240
+}
+);
+Coordenadas polares
+JavaScript
+draw.polarGraph(
+theta => 2 * Math.cos(5 * theta),
+{
+axes,
+thetaRange: [0, 2 * Math.PI]
+}
+);
+Datos discretos
+JavaScript
+draw.scatterPlot(data, {
+axes,
+radius: 6
+});
+Gráfica de barras
+JavaScript
+draw.barChart({
+labels: ["A", "B", "C"],
+values: [12, 24, 18]
+});
+Regiones entre funciones
+JavaScript
+draw.areaBetween(
+x => Math.sin(x),
+x => Math.cos(x),
+{
+axes,
+xRange: [0, Math.PI / 4],
+fill: "#A8E4C7",
+opacity: 0.5
+}
+);
+Líneas tangentes y derivadas
+JavaScript
+const graph = axes.graph(x => x * x);
+ 
+const tangent = graph.tangentAt(2);
+const derivative = graph.derivative();
+Discontinuidades
+
+La implementación de functionGraph() debería detectar:
+
+NaN
+Infinity
+Saltos muy grandes entre muestras
+Asíntotas verticales
+
+Por ejemplo, Math.tan(x) no debería unir visualmente ambos lados de una asíntota.
+
+12. Geometría computacional
+
+Esto podría diferenciar bastante a ArMarin.
+
+JavaScript
+const intersection = draw.intersection(lineA, lineB);
+
+O:
+
+JavaScript
+const intersections = circle.intersections(line);
+
+Funciones posibles:
+
+JavaScript
+distance(A, B)
+midpoint(A, B)
+angleBetween(lineA, lineB)
+project(point, line)
+perpendicularThrough(point, line)
+parallelThrough(point, line)
+
+También:
+
+JavaScript
+const hull = draw.convexHull(points);
+const centroid = polygon.centroid();
+const area = polygon.area();
+const length = polyline.length();
+
+Para topografía:
+
+JavaScript
+const bearing = geometry.bearing(A, B);
+const azimuth = geometry.azimuth(A, B);
+const polar = geometry.polar(A, distance, azimuth);
+
+14. Gradientes, sombras y filtros
+Gradientes
+JavaScript
+fill: draw.linearGradient({
+from: [0, 0],
+to: [1, 1],
+colors: [
+[0, "#F07D62"],
+[1, "#4D9BC3"]
+]
+})
+Sombra
+JavaScript
+shadow: {
+x: 0,
+y: 8,
+blur: 20,
+color: "#00000033"
+}
+Desenfoque
+JavaScript
+blur: 8
+Resplandor
+JavaScript
+glow: {
+color: "#4D9BC3",
+radius: 16
+}
+
+Todos deberían ser animables:
+
+JavaScript
+circle.animate({
+blur: 0,
+opacity: 1,
+duration: 800
+});
+Advertencias útiles
+
+ArMarin debería advertir, no necesariamente detener la escena, cuando: (status bar)
+
+Una propiedad no existe.
+Un color no es válido.
+Una duración es negativa.
+Create() se usa sin borde.
+FillIn() se usa con fill: "none".
+Un updater devuelve NaN.
+Un path tiene un atributo d inválido.
+Una gráfica produce Infinity.
+Una animación queda fuera del intervalo exportado.
+
+18. Manejo de errores en el editor
+
+En lugar de solamente:
+
+Plain Text
+Error en línea 18
+
+mostrar:
+
+Plain Text
+Create(circle) no puede ejecutarse porque circle tiene:
+border: "none"
+borderWidth: 0
+ 
+Añade un borde visible o utiliza FillIn(circle).
+ 
+
+También podrías subrayar la propiedad problemática directamente en el editor.
+
+Para los valores sin comillas, sería muy útil mostrar el código normalizado:
+
+Plain Text
+Código ArMarin
+fill: #F07D62
+ 
+JavaScript generado
+fill: "#F07D62"
+
+Eso facilita entender cuándo se está usando la sintaxis especial de ArMarin.
+
+21. Componentes reutilizables
+
+Permitir funciones y escenas personalizadas:
+
+JavaScript
+function labeledPoint(x, y, label) {
+const point = draw.dot({ x, y });
+ 
+const text = draw.text(label, {
+x: x + 20,
+y: y - 20
+});
+ 
+return draw.group([point, text]);
+}
+
+Una evolución más formal:
+
+JavaScript
+draw.component("LabeledPoint", (props) => {
+// ...
+});
+
+Uso:
+
+JavaScript
+const A = draw.create("LabeledPoint", {
+x: 300,
+y: 400,
+label: "A"
+});
+
+23. Imágenes
+JavaScript
+const image = draw.image({
+src: dataUrl,
+x: 500,
+y: 300,
+width: 600,
+height: 400,
+fit: "contain"
+});
+
+Las imágenes externas deberían incorporarse al proyecto como data: o archivos locales para garantizar que la exportación no dependa de la red.
+
+Propiedades animables:
+
+JavaScript
+opacity
+scale
+rotation
+x
+y
+blur
+clipPath
