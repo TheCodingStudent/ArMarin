@@ -480,7 +480,13 @@ draw.circle({
             <section id="docs-primitives" class="reference-section" aria-labelledby="docsPrimitivesTitle">
               <div class="reference-section-heading"><span>04 · REFERENCIA VISUAL</span><h3 id="docsPrimitivesTitle">Catálogo de primitivas</h3></div>
               <p>Cada ficha incluye qué dibuja, cuándo usarla, su firma, todos los atributos efectivos con valor inicial y un ejemplo copiable. Los argumentos obligatorios se indican como tales.</p>
-              <label class="primitive-search"><span>Filtrar por nombre, atributo o uso</span><input id="primitiveSearch" type="search" placeholder="Prueba: radio, color, ejes…" autocomplete="off" /></label>
+              <label class="primitive-search" for="primitiveSearch">
+                <span>Buscar por nombre, atributo o uso</span>
+                <span class="primitive-search-control">
+                  <input id="primitiveSearch" type="search" placeholder="Ejemplo: radio, color, ejes, texto…" autocomplete="off" />
+                  <button id="primitiveSearchClear" type="button" aria-label="Borrar búsqueda" title="Borrar búsqueda">×</button>
+                </span>
+              </label>
               <p id="primitiveCount" class="primitive-count" role="status" aria-live="polite"></p>
               <div id="primitiveCatalog" class="primitive-grid"></div>
             </section>

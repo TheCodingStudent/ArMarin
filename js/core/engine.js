@@ -28,6 +28,28 @@
   const svgElement = name => document.createElementNS(SVG_NS, name);
   const polar = (cx, cy, radius, angle) => { const radians = (angle - 90) * Math.PI / 180; return { x: cx + radius * Math.cos(radians), y: cy + radius * Math.sin(radians) }; };
 
+  class ShapePropertyTracker {
+    constructor(shape, property) {
+      if (typeof property !== 'string' || typeof shape.props[property] !== 'number' || !Number.isFinite(shape.props[property])) {
+        throw new Error('track() requiere el nombre de una propiedad numérica de la figura.');
+      }
+      this.shape = shape;
+      this.property = property;
+    }
+    get value() { return this.shape.currentProps[this.property]; }
+    set(value) {
+      if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`El valor de «${this.property}» debe ser un número finito.`);
+      this.shape.initialProps[this.property] = value;
+      this.shape.setProps({ [this.property]: value });
+      return this;
+    }
+    animate(value, options = {}) {
+      if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`El valor de «${this.property}» debe ser un número finito.`);
+      this.shape.animate({ ...options, [this.property]: value });
+      return this;
+    }
+  }
+
   class Shape {
     constructor(scene, type, props) {
       this.scene = scene; this.type = type; this.props = { ...props }; this.currentProps = { ...props }; this.initialProps = { ...props }; this.queueEnd = 0; this.updaters = [];
@@ -72,6 +94,7 @@
     transformTo(target = {}) { return this.animate(target.props ? target.props : target); }
     become(target) { return this.setProps(target && target.props ? { ...target.props } : { ...target }); }
     replace(target) { return this.become(target); }
+    track(property) { return new ShapePropertyTracker(this, property); }
     addUpdater(fn) { if (typeof fn === 'function') this.updaters.push(fn); return this; }
     removeUpdater(fn) { this.updaters = this.updaters.filter(updater => updater !== fn); return this; }
     clearUpdaters() { this.updaters = []; return this; }

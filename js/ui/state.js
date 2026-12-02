@@ -117,76 +117,7 @@ const DEFAULT_CANVAS_HEIGHT = 1080;
 const MIN_CANVAS_DIMENSION = 320;
 const MAX_CANVAS_DIMENSION = 7680;
 
-const example = `// Curva de Lissajous — ratio 7/9
-const { width: canvasWidth, height: canvasHeight } = draw.canvas;
-const centerX = canvasWidth / 2;
-const centerY = canvasHeight / 2;
-const radiusX = canvasWidth * 0.36;
-const radiusY = canvasHeight * 0.28;
-const frequencyX = 7;
-const frequencyY = 9;
-
-draw.background({ fill: "#F7F8F2" });
-
-const title = draw.text("LISSAJOUS  ·  7 / 9", {
-  x: centerX,
-  y: canvasHeight * 0.12,
-  fill: "#182321",
-  fontSize: 30,
-  anchor: "middle",
-  opacity: 0
-});
-
-title.animate({
-  opacity: 1,
-  y: canvasHeight * 0.11,
-  duration: 1200,
-  easing: "easeOut"
-});
-
-const movingPoint = draw.dot({
-  x: centerX,
-  y: centerY,
-  radius: 12,
-  fill: "#F07D62",
-  border: "#182321",
-  borderWidth: 3,
-  opacity: 0
-});
-
-movingPoint.addUpdater((shape, time) => {
-  const t = time * Math.PI * 0.7;
-  return {
-    x: centerX + radiusX * Math.sin(frequencyX * t),
-    y: centerY + radiusY * Math.sin(frequencyY * t)
-  };
-});
-
-draw.trace(movingPoint, {
-  border: "#4D9BC3",
-  borderWidth: 4,
-  opacity: 0.9
-});
-
-const subtitle = draw.text("x = sen(7t)   ·   y = sen(9t)", {
-  x: centerX,
-  y: canvasHeight * 0.86,
-  fill: "#182321",
-  fontSize: 20,
-  anchor: "middle",
-  opacity: 0
-});
-
-subtitle.animate({
-  opacity: 1,
-  duration: 900,
-  delay: 1800,
-  easing: "easeOut"
-});
-
-draw.wait(20000);`;
-
-const scenes = [{ id: 1, name: 'escena', code: example, subtitles: [] }];
+const scenes = [{ id: 1, name: 'escena', code: '', subtitles: [] }];
 let activeSceneIndex = 0;
 let playbackRate = 1;
 let nextSceneId = 2;

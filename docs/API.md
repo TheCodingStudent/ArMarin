@@ -612,9 +612,24 @@ Todas las figuras tienen estos métodos:
 - `transformTo(props)`: anima hacia las propiedades indicadas.
 - `become(other)`: adopta las propiedades de otra figura u objeto.
 - `replace(other)`: alias de `become`.
+- `track(property)`: crea un rastreador para una propiedad numérica de la figura. Lee su valor actual con `.value`, lo cambia inmediatamente con `.set(value)` o lo anima con `.animate(value, options)`.
 - `addUpdater(fn)`: ejecuta una función en cada frame.
 - `removeUpdater(fn)`: elimina un updater concreto.
 - `clearUpdaters()`: elimina todos los updaters.
+
+Un rastreador permite vincular otras figuras a una propiedad animada. El objeto devuelto no es un número: usa `.value` para leer el valor del frame actual.
+
+```js
+const circle = draw.circle({ x: 250, y: 300, radius: 30 });
+const x = circle.track('x');
+x.animate(900, { duration: 2000, easing: 'easeInOut' });
+
+const follower = draw.dot({ x: x.value, y: 300, radius: 8 });
+follower.addUpdater(() => ({ x: x.value }));
+draw.wait(2000);
+```
+
+`track()` solo admite propiedades numéricas que existan en la figura; por ejemplo, `x`, `y`, `radius`, `rotation` u `opacity`.
 
 Ejemplo:
 
